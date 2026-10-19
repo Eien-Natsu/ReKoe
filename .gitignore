@@ -1,0 +1,40 @@
+# environment
+.venv/
+.venv-*/
+.vscode/
+.env
+.env.*
+!.env.example
+*.jks
+*.keystore
+
+# model weights & build artifacts
+models/
+assets/
+finetune_data/
+spike/onnx/
+spike/traces/
+
+# cloned upstream repos (pin by commit instead)
+third_party/
+
+# python
+__pycache__/
+*.pyc
+
+reference/
+
+# Android toolchain, packaged models and generated app outputs
+mobile/.tools/
+mobile/.gradle/
+mobile/build/
+mobile/app/build/
+mobile/app/.cxx/
+mobile/local.properties
+mobile/app/src/main/assets/
+mobile/baseline/
+mobile/traces/
+mobile/releases/
+
+# Local training inputs and outputs
+trainer/runtime/

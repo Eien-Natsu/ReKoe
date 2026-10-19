@@ -1,0 +1,16 @@
+# Spike environment (Python 3.11)
+# torch/torchaudio CPU wheels:
+#   pip install torch==2.5.1 torchaudio==2.5.1 --index-url https://download.pytorch.org/whl/cpu
+torch==2.5.1
+torchaudio==2.5.1
+numpy>=1.26,<2.1
+onnx>=1.16
+onnxruntime>=1.19
+safetensors>=0.4
+soundfile>=0.12
+librosa>=0.10
+scipy>=1.11
+einops==0.8.0
+x-transformers==2.2.11
+huggingface-hub>=0.25
+tqdm>=4.66

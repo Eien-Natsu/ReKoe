@@ -1,0 +1,22 @@
+{
+  "id": "meanvc2-shared-120ms-v1",
+  "engine": "meanvc2-120ms-40ms-fp32-s2-v1",
+  "upstream_commit": "13acf84c1bf135ea5edad9c245b345289b06b33e",
+  "ort_version": "1.23.2",
+  "sample_rate": 16000,
+  "chunk_samples": 2560,
+  "assets": {
+    "asr.onnx": {
+      "sha256": "84320b460c2a2f38dbdf12b25c9b7d165ff3352c606a211d99f103c1fda65b3b",
+      "bytes": 75781467
+    },
+    "vocos.onnx": {
+      "sha256": "43118f821c58efdd7e5bcad3d29431083aa08ee8daa0fadfb33210838756609d",
+      "bytes": 34895631
+    },
+    "mel_matrix.f32": {
+      "sha256": "066517a2c5d18ac8b109b549c9c358215ec49ab007d199713ebba7326684a100",
+      "bytes": 82240
+    }
+  }
+}

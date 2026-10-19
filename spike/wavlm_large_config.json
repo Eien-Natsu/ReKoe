@@ -1,0 +1,21 @@
+{
+  "extractor_mode": "layer_norm",
+  "encoder_layers": 24,
+  "encoder_embed_dim": 1024,
+  "encoder_ffn_embed_dim": 4096,
+  "encoder_attention_heads": 16,
+  "activation_fn": "gelu",
+  "layer_norm_first": true,
+  "conv_bias": false,
+  "dropout": 0.1,
+  "attention_dropout": 0.1,
+  "activation_dropout": 0.0,
+  "encoder_layerdrop": 0.1,
+  "dropout_input": 0.1,
+  "dropout_features": 0.0,
+  "normalize": true,
+  "relative_position_embedding": true,
+  "num_buckets": 320,
+  "max_distance": 800,
+  "gru_rel_pos": true
+}
