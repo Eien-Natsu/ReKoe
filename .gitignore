@@ -38,3 +38,6 @@ mobile/releases/
 
 # Local training inputs and outputs
 trainer/runtime/
+
+# Input gating experiments: recordings, models, scores and listening pages
+input_audio/runtime/
