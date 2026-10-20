@@ -1,13 +1,13 @@
 # ReKoe Android
 
-v0.3.0，Android 9+、arm64，包名 `org.eien.rekoe`。
+v0.4.0，Android 9+、arm64，包名 `org.eien.rekoe`。
 首装没有目标音色，导入兼容音色包后才能开始变声。
 支持耳机监听、录音回放和 WAV 导出；不提供其他应用的虚拟麦克风。
 
 ## 使用
 
-从 [Release](https://github.com/Eien-Natsu/audio_machine_learning/releases/tag/v0.3.0)
-下载并安装 `rekoe-0.3.0-arm64.apk`。点击导入图标，选择 `.voicepack.zip` 文件。
+从 [Release](https://github.com/Eien-Natsu/ReKoe/releases/tag/v0.4.0)
+下载并安装 `rekoe-0.4.0-arm64.apk`。点击导入图标，选择 `.voicepack.zip` 文件。
 导入成功后立即选中该音色，重启会恢复选择。点击音色名称切换，删除图标移除当前音色。
 移除最后一个音色后恢复空状态，仍可重新导入；已有录音保留。
 
@@ -15,12 +15,12 @@ v0.3.0，Android 9+、arm64，包名 `org.eien.rekoe`。
 耳机断开会停止监听；处理或播放积压时停止转换并显示原因。
 后台转换使用前台麦克风服务，通知中可停止。
 
-## 非语音静音（尚未发布）
+## 非语音静音
 
 当前源码在麦克风与变声引擎之间接入 Silero VAD 6.2.0。
 “非语音静音”默认开启，停止时可切换并保存选择。输出端没有新增门控或其他处理；
 静音期间持续输入零值并正常推理，不跳过时间、不在句间重置模型。
-现有音色包无需修改，音色切换和录音导出方式不变。已发布的 v0.3.0 不含此功能。
+现有音色包无需修改，音色切换和录音导出方式不变。此功能自 v0.4.0 起提供。
 
 输入按 512 样本（32ms）采集，队列仍最多缓存约 480ms；变声窗口不变。
 检测阈值为 0.5/0.35，起音缓存 64ms、尾部保持 96ms、渐变 5ms。
@@ -36,7 +36,7 @@ v0.3.0，Android 9+、arm64，包名 `org.eien.rekoe`。
 需要 Linux/WSL、Python 3.11+、JDK 17+、curl 和 GitHub CLI：
 
 ```bash
-gh release download v0.3.0 --repo Eien-Natsu/audio_machine_learning \
+gh release download v0.4.0 --repo Eien-Natsu/ReKoe \
   --pattern 'rekoe-shared-models-v1.tar.gz' --dir mobile/releases
 tar -xzf mobile/releases/rekoe-shared-models-v1.tar.gz
 python3 mobile/tools/prepare_input_model.py

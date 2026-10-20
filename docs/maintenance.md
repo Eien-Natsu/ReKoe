@@ -19,5 +19,5 @@ python3 tools/check_repository.py --assets --apk mobile/app/build/outputs/apk/de
 git diff --check
 ```
 
-构建与 APK 检查使用精确资产白名单，只允许三个通用模型组件和共享清单。
+构建与 APK 检查使用精确资产白名单，只允许三个通用模型组件、Silero 输入检测模型及相应清单和许可。
 音色包需要独立的本地验证，不随应用发布流程自动上传。
