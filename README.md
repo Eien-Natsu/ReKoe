@@ -29,6 +29,8 @@ ReKoe 是一个支持自定义音色包的 Android 端侧变声应用，基于 M
 | [docs/maintenance.md](docs/maintenance.md) | 发布边界与仓库维护 |
 
 APK 构建使用 Release 中的通用模型包，无需目标语料或重新训练。
+当前源码已接入 Silero 输入端非语音静音；构建时额外取得固定哈希的检测模型，
+详情见 [Android 开发说明](mobile/README.md)。此功能尚未包含在已发布的 v0.3.0 中。
 本地训练需要另外准备 CUDA 环境、上游代码及预训练权重。
 
 ## 状态

@@ -1,4 +1,5 @@
 #include "engine.h"
+#include "input_gate.h"
 #include "fbank_impl.h"
 #include <onnxruntime_cxx_api.h>
 #include <array>
@@ -76,6 +77,7 @@ void Append(std::vector<float>& dst, const std::vector<float>& src) { dst.insert
 }
 
 struct Engine::Impl {
+  std::unique_ptr<InputGate> input_gate;
   vc::Fbank fbank;
   Ort::Env env{ORT_LOGGING_LEVEL_ERROR, "rekoe"};
   Session asr, dit, vocos;
@@ -96,6 +98,7 @@ struct Engine::Impl {
         gtm_v{{1, 32, 256}, Read(voice + "/gtm_v.f32", 32 * 256)} { Reset(); }
 
   void Reset() {
+    if (input_gate) input_gate->Reset();
     samples.clear(); frames.clear(); encoder_tail.clear(); bn.clear(); noise_tail.clear();
     mel_tail.clear(); wav_tail.clear(); asr_offset = 8; vc_offset = 0; noise_pos = 0;
     att = {{6, 4, 8, 128}, std::vector<float>(6 * 4 * 8 * 128)};
@@ -211,7 +214,7 @@ struct Engine::Impl {
     return wave;
   }
 
-  std::vector<float> Process(const float* input, int count) {
+  std::vector<float> ProcessRaw(const float* input, int count) {
     if (count <= 0 || count > 2560) throw std::invalid_argument("Expected at most 2560 samples");
     Append(bn, Encode(input, count));
     std::vector<float> out;
@@ -221,8 +224,19 @@ struct Engine::Impl {
     }
     return out;
   }
+  std::vector<float> Process(const float* input, int count) {
+    if (count <= 0 || count > 2560) throw std::invalid_argument("Expected at most 2560 samples");
+    if (!input_gate) return ProcessRaw(input, count);
+    auto gated = input_gate->Process(input, count);
+    if (gated.audio.empty()) return {};
+    return ProcessRaw(gated.audio.data(), gated.audio.size());
+  }
   std::vector<float> Flush() {
     std::vector<float> out;
+    if (input_gate) {
+      auto tail = input_gate->Finish();
+      if (!tail.audio.empty()) Append(out, ProcessRaw(tail.audio.data(), tail.audio.size()));
+    }
     while (bn.size() >= 12 * 256) {
       int take = std::min<int>(16 * 256, bn.size());
       std::vector<float> cond(bn.begin(), bn.begin() + take);
@@ -247,4 +261,8 @@ void Engine::Reset() { impl_->Reset(); }
 std::vector<float> Engine::Process(const float* data, int count) { return impl_->Process(data, count); }
 std::vector<float> Engine::Flush() { return impl_->Flush(); }
 void Engine::SetTestNoise(std::vector<float> noise) { impl_->test_noise = std::move(noise); impl_->noise_pos = 0; }
+void Engine::SetInputGate(const std::string& model) {
+  if (model.empty()) impl_->input_gate.reset();
+  else impl_->input_gate = std::make_unique<InputGate>(model.c_str());
+}
 }

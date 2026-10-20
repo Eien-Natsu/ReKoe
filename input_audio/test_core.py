@@ -1,5 +1,7 @@
 """Regression checks for causal gating, temporal integrity and honest scoring."""
 import unittest
+import tempfile
+from pathlib import Path
 import numpy as np
 
 from .core import FRAME, RATE, GateConfig, StreamGate, AdaptiveEnergy, replay, measure, annotation_masks, offline_breath_gate
@@ -137,6 +139,28 @@ class SileroParity(unittest.TestCase):
         for index in range(12):
             wave = rng.normal(0, .03 if index % 2 else 0, FRAME).astype(np.float32)
             self.assertAlmostEqual(native(wave), float(reference(torch.from_numpy(wave), RATE).item()), places=7)
+
+
+class ListeningPageTests(unittest.TestCase):
+    def render(self, mode, label=None):
+        from .evaluate import listening_page
+        case = {"id": "fixture", "waveform": [[0, 0]], "results": {mode: {}}}
+        if label is not None:
+            case["label"] = label
+        with tempfile.TemporaryDirectory() as folder:
+            listening_page(Path(folder), {"recordings": [case], "manifest_sha256": "fixture"})
+            return (Path(folder) / "index.html").read_text()
+
+    def test_single_mode_page_uses_escaped_label_and_stable_audio_paths(self):
+        page = self.render("silero", "recording <1>.m4a")
+        self.assertIn("recording &lt;1&gt;.m4a", page)
+        self.assertIn('src="fixture/silero/kept.wav"', page)
+        self.assertNotIn("Respiro", page)
+
+    def test_default_label_and_offline_context(self):
+        page = self.render("respiro")
+        self.assertIn("<h2>fixture</h2>", page)
+        self.assertIn("Respiro 为整段离线去呼吸对照。", page)
 
 
 if __name__ == "__main__":

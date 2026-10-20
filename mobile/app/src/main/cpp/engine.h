@@ -13,6 +13,7 @@ class Engine {
   std::vector<float> Process(const float* samples, int count);
   std::vector<float> Flush();
   void SetTestNoise(std::vector<float> noise);
+  void SetInputGate(const std::string& model);
  private:
   struct Impl;
   std::unique_ptr<Impl> impl_;

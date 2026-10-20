@@ -62,7 +62,7 @@ def listening_page(out, report):
                         '<label>讲话<select data-field="speech"><option value="">未评</option><option>完整</option><option>少量吞字</option><option>明显吞字</option></select></label>'
                         '<label>呼吸<select data-field="breath"><option value="">未评</option><option>未听到</option><option>少量残留</option><option>明显残留</option></select></label>'
                         '<textarea aria-label="备注" data-field="notes" rows="2" placeholder="备注"></textarea></div></td></tr>')
-        sections.append(f'<section><h2>{html.escape(cid)}</h2><audio controls preload="none" src="{cid}/input.wav"></audio>'
+        sections.append(f'<section><h2>{html.escape(case.get("label", cid))}</h2><audio controls preload="none" src="{cid}/input.wav"></audio>'
                         f'<canvas data-case="{cid}" width="1000" height="100"></canvas>'
                         '<div class="scroll"><table><thead><tr><th>方案</th><th>保留</th><th>静掉</th><th>试听记录</th></tr></thead><tbody>'
                         + ''.join(rows) + '</tbody></table></div></section>')
@@ -82,7 +82,7 @@ button{background:#13745b;color:white;border:0;border-radius:4px;padding:8px 14p
 td,th{border:0}audio{min-width:0}td:nth-child(2)::before{content:'保留';display:block;margin-bottom:6px;color:#5b6971}
 td:nth-child(3)::before{content:'静掉';display:block;margin-bottom:6px;color:#5b6971}th{font-weight:600}}
 </style><header><h1>ReKoe 输入筛选对照</h1><p>同一段录音 · 原始 / 保留 / 静掉</p>
-<small>Respiro 为整段离线去呼吸对照。全部输出按原始时间对齐，不代表设备播放延迟。</small>
+<small>CONTEXT全部输出按原始时间对齐，不代表设备播放延迟。</small>
 <p><button id="download">下载评分</button> <span id="save-state" role="status"></span></p></header><main>SECTIONS</main>
 <script id="plots" type="application/json">PLOTS</script><script>
 const plots=JSON.parse(document.querySelector('#plots').textContent);
@@ -100,8 +100,9 @@ for(const c of document.querySelectorAll('canvas')){const ctx=c.getContext('2d')
 v.forEach((p,i)=>{const x=i*c.width/v.length;ctx.moveTo(x,50-p[0]*45);ctx.lineTo(x,50-p[1]*45)});ctx.stroke();}
 </script></html>'''
     plots = json.dumps({c["id"]: c["waveform"] for c in report["recordings"]}, allow_nan=False)
+    context = "Respiro 为整段离线去呼吸对照。" if any("respiro" in c["results"] for c in report["recordings"]) else ""
     (out / "index.html").write_text(content.replace("SECTIONS", ''.join(sections)).replace("PLOTS", plots)
-                                   .replace("MANIFEST", report["manifest_sha256"]), encoding="utf-8")
+                                   .replace("MANIFEST", report["manifest_sha256"]).replace("CONTEXT", context), encoding="utf-8")
 
 
 def main():
@@ -148,7 +149,7 @@ def main():
         folder = args.out / row["id"]
         folder.mkdir()
         sf.write(folder / "input.wav", wave, RATE, subtype="FLOAT")
-        case = {"id": row["id"], "source_sha256": row["sha256"], "source_rate": source_rate,
+        case = {"id": row["id"], "label": row.get("label", row["id"]), "source_sha256": row["sha256"], "source_rate": source_rate,
                 "source_channels": channels, "selected_channel": selected,
                 "seconds": len(wave)/RATE, "segments": segments, "annotation_scope": row.get("annotation_scope", "Only explicitly labeled intervals"),
                 "provenance": row.get("provenance", {}), "results": {},

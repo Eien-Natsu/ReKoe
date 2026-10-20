@@ -22,11 +22,11 @@ const assert=require('node:assert/strict');
       const a=c.getContext('2d').getImageData(0,0,c.width,c.height).data;
       return a.some((v,i)=>i%4===3&&v>0);
     }),true);
-    const players=page.locator('section').first().locator('audio');
+    const players=page.locator('section audio');
     for(let i=0;i<await players.count();i++){
       await players.nth(i).evaluate(a=>a.load());
       await page.waitForFunction(i=>{
-        const a=document.querySelector('section').querySelectorAll('audio')[i];
+        const a=document.querySelectorAll('section audio')[i];
         return a.readyState>=2&&Number.isFinite(a.duration)&&a.duration>0;
       },i);
     }

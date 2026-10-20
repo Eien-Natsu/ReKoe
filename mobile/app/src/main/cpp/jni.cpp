@@ -34,6 +34,12 @@ extern "C" JNIEXPORT jlong JNICALL Java_org_eien_rekoe_NativeEngine_createVoice(
 extern "C" JNIEXPORT void JNICALL Java_org_eien_rekoe_NativeEngine_reset(JNIEnv* env, jclass, jlong handle) {
   try { reinterpret_cast<rekoe::Engine*>(handle)->Reset(); } catch (const std::exception& e) { Error(env, e); }
 }
+extern "C" JNIEXPORT void JNICALL Java_org_eien_rekoe_NativeEngine_inputGate(JNIEnv* env, jclass, jlong handle, jstring model) {
+  const char* text = env->GetStringUTFChars(model, nullptr);
+  std::string path(text); env->ReleaseStringUTFChars(model, text);
+  try { reinterpret_cast<rekoe::Engine*>(handle)->SetInputGate(path); }
+  catch (const std::exception& e) { Error(env, e); }
+}
 extern "C" JNIEXPORT jfloatArray JNICALL Java_org_eien_rekoe_NativeEngine_process(JNIEnv* env, jclass, jlong handle, jshortArray input, jint count) {
   try {
     if (count < 1 || count > 2560 || count > env->GetArrayLength(input)) throw std::invalid_argument("Invalid input length");

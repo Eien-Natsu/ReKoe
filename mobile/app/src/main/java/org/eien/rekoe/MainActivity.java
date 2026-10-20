@@ -19,7 +19,7 @@ public final class MainActivity extends Activity {
     private ProgressBar meter;
     private Button start, play, save, voiceSelect;
     private ImageButton importPack, removePack;
-    private CheckBox monitor;
+    private CheckBox monitor, inputGate;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private boolean bound, pendingStart;
     private MediaPlayer player;
@@ -107,6 +107,11 @@ public final class MainActivity extends Activity {
         route = text("", 15, Color.rgb(98, 108, 118)); content.addView(route);
         monitor = new CheckBox(this); monitor.setText("耳机实时监听"); monitor.setTextSize(17); monitor.setChecked(true);
         content.addView(monitor);
+        inputGate = new CheckBox(this); inputGate.setText("非语音静音"); inputGate.setTextSize(17);
+        inputGate.setChecked(getSharedPreferences("input", MODE_PRIVATE).getBoolean("enabled", true));
+        inputGate.setEnabled(false);
+        inputGate.setOnCheckedChangeListener((button, checked) -> { if (service != null) service.setInputGateEnabled(checked); });
+        content.addView(inputGate);
         start = command("开始变声", android.R.drawable.ic_btn_speak_now); start.setEnabled(false);
         start.setOnClickListener(v -> {
             stopPlayer();
@@ -184,6 +189,8 @@ public final class MainActivity extends Activity {
                 label(start, service.busy ? "停止变声" : "开始变声");
                 start.setCompoundDrawablesWithIntrinsicBounds(service.busy ? android.R.drawable.ic_media_pause : android.R.drawable.ic_btn_speak_now, 0, 0, 0);
                 monitor.setEnabled(!service.busy && service.headphones());
+                inputGate.setEnabled(!service.busy);
+                if (inputGate.isChecked() != service.inputGateEnabled) inputGate.setChecked(service.inputGateEnabled);
                 label(route, service.headphones() ? "耳机已连接" : "耳机未连接 · 录音模式");
                 meter.setProgress((int)(service.inputLevel * 100));
                 long seconds = service.processedSamples / 16000;

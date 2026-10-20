@@ -1,0 +1,15 @@
+{
+  "id": "silero-vad-6.2.0",
+  "file": "silero_vad.onnx",
+  "bytes": 2327524,
+  "sha256": "1a153a22f4509e292a94e67d6f9b85e8deb25b4988682b7e174c65279d8788e3",
+  "url": "https://raw.githubusercontent.com/snakers4/silero-vad/be95df9152c0d7618fa1edfeb296fc3dae32376f/src/silero_vad/data/silero_vad.onnx",
+  "license": "MIT",
+  "sample_rate": 16000,
+  "frame_samples": 512,
+  "open_threshold": 0.5,
+  "close_threshold": 0.35,
+  "pre_roll_ms": 64,
+  "hold_ms": 96,
+  "fade_ms": 5
+}
