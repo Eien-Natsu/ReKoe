@@ -1,7 +1,6 @@
-"""ONNX export adapters for shared models and target voice packs.
+"""MeanVC2 DiT and MeanVC Vocos adapters modified by eien-natsu for ONNX export.
 
-The obsolete random-speaker 40ms export CLI has been removed. Keep the
-numerically validated DiT and Vocos adapters for the accepted mobile model.
+Upstream attribution and licenses: ../THIRD_PARTY_NOTICES.md.
 """
 from __future__ import annotations
 

@@ -1,3 +1,5 @@
+// MeanVC2 runtime port, modified by eien-natsu for Android.
+// Upstream attribution and licenses: THIRD_PARTY_NOTICES.md.
 #include "engine.h"
 #include "input_gate.h"
 #include "fbank_impl.h"

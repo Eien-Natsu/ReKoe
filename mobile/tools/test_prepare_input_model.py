@@ -18,11 +18,14 @@ class InputAssetTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
-        (self.root / "mobile/licenses").mkdir(parents=True)
-        (self.root / "mobile/licenses/silero-vad.txt").write_text("license")
+        (self.root / "licenses").mkdir()
+        (self.root / "licenses/silero-vad.txt").write_text("license")
+        (self.root / "licenses/onnxruntime-LICENSE.txt").write_text("runtime license")
+        (self.root / "THIRD_PARTY_NOTICES.md").write_text("third-party notices")
         self.data = b"pinned test model"
         self.manifest = {"id": "test", "file": "silero_vad.onnx", "bytes": len(self.data),
                          "sha256": hashlib.sha256(self.data).hexdigest(), "url": "https://example.invalid/model"}
+        (self.root / "mobile").mkdir()
         (self.root / "mobile/input-model.json").write_text(json.dumps(self.manifest))
         self.source = self.root / "source.onnx"
         self.source.write_bytes(self.data)
@@ -39,6 +42,8 @@ class InputAssetTests(unittest.TestCase):
         self.assertEqual(self.target.read_bytes(), self.data)
         self.assertEqual(json.loads((self.folder / "manifest.json").read_text()), self.manifest)
         self.assertEqual((self.folder / "LICENSE.txt").read_text(), "license")
+        self.assertEqual((self.folder.parent / "licenses/onnxruntime-LICENSE.txt").read_text(), "runtime license")
+        self.assertEqual((self.folder.parent / "THIRD_PARTY_NOTICES.md").read_text(), "third-party notices")
 
     def test_wrong_hash_does_not_install_or_leave_partial(self):
         self.source.write_bytes(b"different content")

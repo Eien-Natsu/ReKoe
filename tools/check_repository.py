@@ -50,13 +50,15 @@ def check(assets=False, apk=None):
     packaged = {"shared/" + name: spec for name, spec in expected.items()}
     packaged["input/silero_vad.onnx"] = input_manifest
     metadata = {"shared/manifest.json": manifest, "input/manifest.json": input_manifest}
-    license_file = ROOT / "mobile/licenses/silero-vad.txt"
-    asset_names = {*packaged, *metadata, "input/LICENSE.txt"}
+    licenses = {"input/LICENSE.txt": ROOT / "licenses/silero-vad.txt",
+                "THIRD_PARTY_NOTICES.md": ROOT / "THIRD_PARTY_NOTICES.md"}
+    licenses.update({"licenses/" + path.name: path for path in (ROOT / "licenses").glob("*.txt")})
+    asset_names = {*packaged, *metadata, *licenses}
     if assets:
         folder = ROOT / "mobile/app/src/main/assets"
         names = {p.relative_to(folder).as_posix() for p in folder.rglob("*") if p.is_file()}
         if names != asset_names:
-            errors.append("APK assets must contain only the shared components and pinned input detector/license")
+            errors.append("APK assets differ from the shared components, input detector and third-party licenses")
         for name, spec in packaged.items():
             path = folder / name
             if not path.is_file() or path.stat().st_size != spec["bytes"] or digest(path) != spec["sha256"]:
@@ -67,8 +69,10 @@ def check(assets=False, apk=None):
                     errors.append(f"Packaged manifest differs from source: {name}")
             except (OSError, ValueError):
                 errors.append(f"Manifest missing or invalid: {name}")
-        if not (folder / "input/LICENSE.txt").exists() or digest(folder / "input/LICENSE.txt") != digest(license_file):
-            errors.append("Input detector license missing or mismatched")
+        for name, source in licenses.items():
+            target = folder / name
+            if not target.is_file() or digest(target) != digest(source):
+                errors.append(f"License or notice missing or mismatched: {name}")
     if apk:
         with zipfile.ZipFile(apk) as archive:
             names = {n for n in archive.namelist() if n.startswith("assets/") and not n.endswith("/")}
@@ -81,8 +85,9 @@ def check(assets=False, apk=None):
             for name, spec in metadata.items():
                 if json.loads(archive.read("assets/" + name)) != spec:
                     errors.append(f"APK manifest mismatch: {name}")
-            if archive.read("assets/input/LICENSE.txt") != license_file.read_bytes():
-                errors.append("APK input detector license mismatch")
+            for name, source in licenses.items():
+                if archive.read("assets/" + name) != source.read_bytes():
+                    errors.append(f"APK license or notice mismatch: {name}")
     print(f"Checked {checked} source files; shared assets={assets}, APK={bool(apk)}")
     for error in errors:
         print(error)

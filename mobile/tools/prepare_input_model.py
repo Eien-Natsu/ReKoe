@@ -1,4 +1,4 @@
-"""Stage the separately versioned, hash-pinned application input detector."""
+"""Stage the pinned input detector and bundled third-party license texts."""
 import argparse
 import hashlib
 import json
@@ -39,7 +39,13 @@ def main():
         finally:
             partial.unlink(missing_ok=True)
     shutil.copyfile(spec_path, folder / "manifest.json")
-    shutil.copyfile(ROOT / "mobile/licenses/silero-vad.txt", folder / "LICENSE.txt")
+    shutil.copyfile(ROOT / "licenses/silero-vad.txt", folder / "LICENSE.txt")
+    asset_root = folder.parent
+    license_folder = asset_root / "licenses"
+    license_folder.mkdir(exist_ok=True)
+    for source in (ROOT / "licenses").glob("*.txt"):
+        shutil.copyfile(source, license_folder / source.name)
+    shutil.copyfile(ROOT / "THIRD_PARTY_NOTICES.md", asset_root / "THIRD_PARTY_NOTICES.md")
     print("Input detector ready:", spec["id"])
 
 
