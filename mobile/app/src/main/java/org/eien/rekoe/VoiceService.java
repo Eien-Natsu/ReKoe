@@ -32,15 +32,17 @@ public final class VoiceService extends Service {
     private volatile AudioRecord recorder;
     private volatile AudioTrack track;
     private PowerManager.WakeLock wakeLock;
-    private final ArrayBlockingQueue<short[]> input = new ArrayBlockingQueue<>(3);
+    private final ArrayBlockingQueue<short[]> input = new ArrayBlockingQueue<>(15);
     private final ArrayBlockingQueue<short[]> output = new ArrayBlockingQueue<>(6);
     private volatile String failure;
     private volatile boolean cancelRequested;
     private long firstOutputAt;
+    volatile boolean inputGateEnabled = true;
 
     @Override public IBinder onBind(Intent intent) { return binder; }
     @Override public void onCreate() {
         super.onCreate();
+        inputGateEnabled = getSharedPreferences("input", MODE_PRIVATE).getBoolean("enabled", true);
         getSystemService(NotificationManager.class).createNotificationChannel(new NotificationChannel("voice", "实时变声", NotificationManager.IMPORTANCE_LOW));
         coordinator.execute(() -> {
             try {
@@ -144,6 +146,11 @@ public final class VoiceService extends Service {
                     || (Build.VERSION.SDK_INT >= 31 && d.getType() == AudioDeviceInfo.TYPE_BLE_HEADSET)) return true;
         return false;
     }
+    synchronized void setInputGateEnabled(boolean enabled) {
+        if (busy) return;
+        inputGateEnabled = enabled;
+        getSharedPreferences("input", MODE_PRIVATE).edit().putBoolean("enabled", enabled).apply();
+    }
     private synchronized void startVoice(boolean listen) {
         if (running || busy) return;
         if (!ready || modelBusy) { status = "音色尚未就绪"; stopForeground(STOP_FOREGROUND_REMOVE); return; }
@@ -161,6 +168,7 @@ public final class VoiceService extends Service {
     private void runVoice(boolean monitor) {
         Thread capture = null, playback = null;
         final String recordingVoice = voiceId;
+        final boolean gateEnabled = inputGateEnabled;
         File recording = new File(getFilesDir(), "voice-" + voiceId + "-" + System.currentTimeMillis() + ".wav");
         failure = null; input.clear(); output.clear(); averageMs = lastMs = 0; processedSamples = outputSamples = 0;
         monitoring = monitor; underruns = 0; startedAt = SystemClock.elapsedRealtime();
@@ -168,6 +176,7 @@ public final class VoiceService extends Service {
         long calls = 0, totalNs = 0;
         try (WaveFile writer = new WaveFile(recording)) {
             NativeEngine.reset(engine);
+            NativeEngine.inputGate(engine, gateEnabled ? ModelFiles.prepareInput(this).getAbsolutePath() : "");
             int minimum = AudioRecord.getMinBufferSize(16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
             if (minimum < 0) throw new IllegalStateException("手机不支持 16kHz 麦克风输入");
             recorder = new AudioRecord.Builder().setAudioSource(MediaRecorder.AudioSource.VOICE_RECOGNITION)
@@ -194,7 +203,7 @@ public final class VoiceService extends Service {
                 Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO);
                 try {
                     while (running) {
-                        short[] chunk = new short[2560]; int count = 0;
+                        short[] chunk = new short[512]; int count = 0;
                         while (running && count < chunk.length) {
                             int n = recorder.read(chunk, count, chunk.length - count, AudioRecord.READ_BLOCKING);
                             if (n < 0) { if (running) fail("麦克风读取失败：" + n); break; }
@@ -260,6 +269,7 @@ public final class VoiceService extends Service {
                         .put("wall_ms", SystemClock.elapsedRealtime() - startedAt).put("underruns", underruns)
                         .put("failure", failure == null ? JSONObject.NULL : failure).put("recording", recording.getName())
                         .put("voice_id", recordingVoice).put("voice_name", voiceName);
+                metrics.put("input_gate_enabled", gateEnabled).put("capture_frame_samples", 512);
                 try (FileOutputStream file = new FileOutputStream(new File(getFilesDir(), "live_session.json"))) {
                     file.write(metrics.toString(2).getBytes(java.nio.charset.StandardCharsets.UTF_8));
                 }

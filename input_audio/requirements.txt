@@ -1,0 +1,9 @@
+# Reuse the research environment's torch/torchaudio; do not replace its CUDA build.
+numpy>=1.26,<3
+scipy>=1.11,<2
+soundfile>=0.12,<1
+silero-vad==6.2.0
+librosa==0.11.0
+intervaltree==3.1.0
+onnxruntime>=1.23,<2
+requests>=2.32,<3

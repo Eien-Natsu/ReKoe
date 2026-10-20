@@ -1,4 +1,4 @@
-"""Check ReKoe source hygiene and the exact shared-model package boundary."""
+"""Check source hygiene and the exact shared/input-model package boundary."""
 import argparse
 import ast
 import hashlib
@@ -13,7 +13,7 @@ PRIVATE = ("models/", "assets/", "finetune_data/", "reference/", "third_party/",
            "mobile/baseline/", "mobile/app/src/main/assets/", "trainer/runtime/",
            
            ".venv", "mobile/.tools/", "mobile/.gradle/",
-           "mobile/build/", "mobile/app/build/", "mobile/app/.cxx/")
+           "mobile/build/", "mobile/app/build/", "mobile/app/.cxx/", "input_audio/runtime/")
 
 
 def digest(path):
@@ -45,31 +45,45 @@ def check(assets=False, apk=None):
     expected = manifest["assets"]
     if set(expected) != {"asr.onnx", "vocos.onnx", "mel_matrix.f32"}:
         errors.append("Shared manifest contains unexpected models")
+    input_manifest = json.loads((ROOT / "mobile/input-model.json").read_text())
+    if input_manifest["file"] != "silero_vad.onnx":
+        errors.append("Input manifest contains an unexpected model")
+    packaged = {"shared/" + name: spec for name, spec in expected.items()}
+    packaged["input/silero_vad.onnx"] = input_manifest
+    metadata = {"shared/manifest.json": manifest, "input/manifest.json": input_manifest}
+    license_file = ROOT / "mobile/licenses/silero-vad.txt"
+    asset_names = {*packaged, *metadata, "input/LICENSE.txt"}
     if assets:
         folder = ROOT / "mobile/app/src/main/assets"
         names = {p.relative_to(folder).as_posix() for p in folder.rglob("*") if p.is_file()}
-        if names != {"shared/manifest.json", *["shared/" + n for n in expected]}:
-            errors.append("APK assets must contain only the shared manifest and three shared components")
-        for name, spec in expected.items():
-            path = folder / "shared" / name
+        if names != asset_names:
+            errors.append("APK assets must contain only the shared components and pinned input detector/license")
+        for name, spec in packaged.items():
+            path = folder / name
             if not path.is_file() or path.stat().st_size != spec["bytes"] or digest(path) != spec["sha256"]:
                 errors.append(f"Missing or mismatched shared asset: {name}")
-        try:
-            if json.loads((folder / "shared/manifest.json").read_text()) != manifest:
-                errors.append("Packaged shared manifest differs from source")
-        except (OSError, ValueError):
-            errors.append("Shared manifest is missing or invalid")
+        for name, spec in metadata.items():
+            try:
+                if json.loads((folder / name).read_text()) != spec:
+                    errors.append(f"Packaged manifest differs from source: {name}")
+            except (OSError, ValueError):
+                errors.append(f"Manifest missing or invalid: {name}")
+        if not (folder / "input/LICENSE.txt").exists() or digest(folder / "input/LICENSE.txt") != digest(license_file):
+            errors.append("Input detector license missing or mismatched")
     if apk:
         with zipfile.ZipFile(apk) as archive:
             names = {n for n in archive.namelist() if n.startswith("assets/") and not n.endswith("/")}
-            if names != {"assets/shared/manifest.json", *["assets/shared/" + n for n in expected]}:
+            if names != {"assets/" + name for name in asset_names}:
                 errors.append("APK contains unexpected assets")
-            for name, spec in expected.items():
-                with archive.open("assets/shared/" + name) as stream:
+            for name, spec in packaged.items():
+                with archive.open("assets/" + name) as stream:
                     if hashlib.file_digest(stream, "sha256").hexdigest() != spec["sha256"]:
                         errors.append(f"APK shared asset mismatch: {name}")
-            if json.loads(archive.read("assets/shared/manifest.json")) != manifest:
-                errors.append("APK shared manifest mismatch")
+            for name, spec in metadata.items():
+                if json.loads(archive.read("assets/" + name)) != spec:
+                    errors.append(f"APK manifest mismatch: {name}")
+            if archive.read("assets/input/LICENSE.txt") != license_file.read_bytes():
+                errors.append("APK input detector license mismatch")
     print(f"Checked {checked} source files; shared assets={assets}, APK={bool(apk)}")
     for error in errors:
         print(error)

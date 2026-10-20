@@ -14,6 +14,7 @@ def main():
     args = ap.parse_args()
     if args.java_home is None:
         ap.error("Set JAVA_HOME or pass --java-home")
+    subprocess.run(["python3", str(ROOT / "mobile/tools/prepare_input_model.py")], check=True)
     subprocess.run(["python3", str(ROOT / "tools/check_repository.py"), "--assets"], check=True)
     tools = ROOT / "mobile/.tools"
     env = {**os.environ, "JAVA_HOME": str(args.java_home.resolve()), "ANDROID_HOME": str(tools / "sdk"),

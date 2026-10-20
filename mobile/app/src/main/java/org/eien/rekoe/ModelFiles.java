@@ -101,4 +101,29 @@ final class ModelFiles {
         for (byte b : hash.digest()) result.append(String.format(java.util.Locale.ROOT, "%02x", b & 255));
         return result.toString();
     }
+    static File prepareInput(Context context) throws Exception {
+        JSONObject spec;
+        try (InputStream in = context.getAssets().open("input/manifest.json"); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            byte[] buffer = new byte[8192]; int n;
+            while ((n = in.read(buffer)) != -1) out.write(buffer, 0, n);
+            spec = new JSONObject(out.toString(StandardCharsets.UTF_8.name()));
+        }
+        String name = spec.getString("file");
+        if (!"silero_vad.onnx".equals(name)) throw new IOException("输入模型清单无效");
+        File folder = new File(context.getFilesDir(), "input-model");
+        if (!folder.isDirectory() && !folder.mkdirs()) throw new IOException("无法创建输入模型目录");
+        File file = new File(folder, name);
+        if (file.length() == spec.getLong("bytes") && digest(file).equals(spec.getString("sha256"))) return file;
+        File partial = new File(folder, name + ".partial");
+        try {
+            try (InputStream in = context.getAssets().open("input/" + name); OutputStream out = new FileOutputStream(partial)) {
+                byte[] buffer = new byte[65536]; int n;
+                while ((n = in.read(buffer)) != -1) out.write(buffer, 0, n);
+            }
+            if (partial.length() != spec.getLong("bytes") || !digest(partial).equals(spec.getString("sha256")))
+                throw new IOException("输入模型校验失败");
+            if (!partial.renameTo(file)) throw new IOException("无法保存输入模型");
+            return file;
+        } finally { if (partial.exists()) partial.delete(); }
+    }
 }
