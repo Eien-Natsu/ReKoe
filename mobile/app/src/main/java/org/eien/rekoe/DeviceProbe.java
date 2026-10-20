@@ -79,16 +79,18 @@ public final class DeviceProbe extends Instrumentation {
         for (int i = 0; i < 300 && (activity.serviceForProbe() == null || !activity.serviceForProbe().ready); i++) Thread.sleep(100);
         VoiceService service = activity.serviceForProbe();
         if (service == null || !service.ready) throw new IllegalStateException("App did not reach ready state");
-        runOnMainSync(activity::startForProbe);
+        boolean record = Boolean.parseBoolean(args.getString("record", "false"));
+        runOnMainSync(() -> { service.setRecordingEnabled(record); activity.startForProbe(); });
         Thread.sleep(15000);
         service.stopVoice();
         for (int i = 0; i < 100 && service.busy; i++) Thread.sleep(100);
         if (service.busy) throw new IllegalStateException("Microphone did not stop");
         Thread.sleep(300);
-        if (service.lastRecording == null) throw new IllegalStateException(service.status);
         String metrics = new String(read(new File(getTargetContext().getFilesDir(), "live_session.json")), java.nio.charset.StandardCharsets.UTF_8);
         JSONObject report = new JSONObject(metrics);
         if (!report.isNull("failure") || report.getLong("output_samples") < 16000 * 5) throw new IllegalStateException(metrics);
+        if (report.getInt("output_device_type") == 0 || !report.isNull("recording_error")) throw new IllegalStateException(metrics);
+        if (record != (report.getLong("recorded_samples") > 0)) throw new IllegalStateException(metrics);
         result.putString("stream", "ReKoe live microphone passed\n" + metrics);
         finish(-1, result);
     }

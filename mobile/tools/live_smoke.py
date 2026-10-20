@@ -1,4 +1,4 @@
-"""Exercise the actual microphone UI, stop/save lifecycle, and inspect its WAV."""
+"""Exercise continuous playback and optional recording on the actual microphone path."""
 import argparse
 import json
 from pathlib import Path
@@ -19,16 +19,14 @@ def main():
     ap.add_argument("--adb", default=WIN_ADB)
     ap.add_argument("--serial", required=True)
     ap.add_argument("--voice-id")
-    ap.add_argument("--monitor", choices=["on", "off"], default="on")
-    ap.add_argument("--expect-output-type", type=int, help="Expected Android AudioDeviceInfo type while monitoring")
+    ap.add_argument("--record", choices=["on", "off", "toggle"], default="off")
+    ap.add_argument("--expect-output-type", type=int, help="Expected Android AudioDeviceInfo output type")
     ap.add_argument("--java-home", type=Path, default=os.environ.get("JAVA_HOME"))
     ap.add_argument("--report", type=Path, default=ROOT / "mobile/traces/live_validation.json")
     ap.add_argument("--out", type=Path, default=ROOT / "mobile/traces/voicepacks/live")
     args = ap.parse_args()
     if args.java_home is None:
         ap.error("Set JAVA_HOME or pass --java-home")
-    if args.expect_output_type is not None and args.monitor == "off":
-        ap.error("--expect-output-type requires --monitor on")
     base = [args.adb, "-s", args.serial]
     def adb(*cmd, **kw): return subprocess.run([*base, *cmd], check=True, **kw)
     recording_active = False
@@ -65,6 +63,9 @@ def main():
     def tap(node):
         bounds = [int(n) for n in re.findall(r"\d+", node.attrib["bounds"])]
         adb("shell", "input", "tap", str((bounds[0] + bounds[2]) // 2), str((bounds[1] + bounds[3]) // 2))
+    def recordings():
+        names = adb("exec-out", "run-as", PACKAGE, "ls", "files", capture_output=True).stdout.decode().splitlines()
+        return {name for name in names if name.startswith("voice-") and name.endswith(".wav")}
     adb("shell", "input", "keyevent", "KEYCODE_WAKEUP")
     adb("shell", "wm", "dismiss-keyguard", capture_output=True)
     adb("shell", "cmd", "statusbar", "collapse", capture_output=True)
@@ -75,20 +76,23 @@ def main():
         if button is not None: break
         time.sleep(1)
     else: raise RuntimeError("App did not reach ready state")
-    monitor = next(n for n in tree.iter("node") if n.get("text") == "实时监听")
-    assert monitor.get("enabled") == "true", "Monitoring must be available without headphones"
-    if (monitor.get("checked") == "true") != (args.monitor == "on"):
-        tap(monitor)
+    assert not any(n.get("text") == "实时监听" for n in tree.iter("node")), "Playback must not be optional"
+    record = next(n for n in tree.iter("node") if n.get("text") == "录音")
+    assert record.get("enabled") == "true" and record.get("checked") == "false", "Recording must default to off"
+    if args.record == "on":
+        tap(record)
+    before = recordings()
     adb("shell", "pm", "grant", PACKAGE, "android.permission.RECORD_AUDIO", capture_output=True)
     screen("ready")
     tap(button)
     recording_active = True
     time.sleep(2)
-    result = adb("shell", "uiautomator", "runtest", "/data/local/tmp/live-controls.jar", "-c", "org.eien.probe.LiveControls", capture_output=True, timeout=20)
+    result = adb("shell", "uiautomator", "runtest", "/data/local/tmp/live-controls.jar", "-c", "org.eien.probe.LiveControls",
+                 "-e", "recording_mode", args.record, capture_output=True, timeout=35)
     (folder / "live_controls.txt").write_bytes(result.stdout)
     assert b"OK (1 test)" in result.stdout and b"FAILURES" not in result.stdout, result.stdout.decode(errors="replace")
     time.sleep(15)
-    screen("recording")
+    screen("running")
     # The timer updates every second; a hierarchy dump can wait for idle.
     # Use the previously verified start/stop button bounds for the stop command.
     tap(button)
@@ -96,27 +100,43 @@ def main():
     time.sleep(3)
     screen("stopped")
     data = json.loads(adb("exec-out", "run-as", PACKAGE, "cat", "files/live_session.json", capture_output=True).stdout)
-    raw = adb("exec-out", "run-as", PACKAGE, "cat", "files/" + data["recording"], capture_output=True).stdout
-    wav = folder / "live_smoke.wav"; wav.write_bytes(raw)
-    wave, rate = sf.read(wav)
-    assert rate == 16000 and wave.ndim == 1 and np.isfinite(wave).all()
-    assert len(wave) == data["output_samples"] and len(wave) > 16000 * 5
     assert data["failure"] is None, data
-    assert data["monitoring"] == (args.monitor == "on"), data
-    if args.monitor == "on":
-        assert data["output_device_type"] != 0, "No playback route observed"
-    else:
-        assert data["output_device_type"] == 0, data
+    assert data["recording_error"] is None, data
+    assert data["output_samples"] > 16000 * 5, data
+    assert data["output_device_type"] != 0, "No playback route observed"
     if args.expect_output_type is not None:
         assert data["output_device_type"] == args.expect_output_type, data
+    after = recordings()
+    assert before <= after and after - before == set(data["recordings"]), "Unexpected recording files created or removed"
+    expected = {"off": 0, "on": 1, "toggle": 2}[args.record]
+    assert len(data["recordings"]) == expected, data
+    waves = []
+    for index, name in enumerate(data["recordings"]):
+        raw = adb("exec-out", "run-as", PACKAGE, "cat", "files/" + name, capture_output=True).stdout
+        wav = folder / f"recording-{index}.wav"; wav.write_bytes(raw)
+        wave, rate = sf.read(wav)
+        assert rate == 16000 and wave.ndim == 1 and np.isfinite(wave).all() and len(wave) > 0
+        waves.append(wave)
+    assert sum(len(wave) for wave in waves) == data["recorded_samples"], data
+    if args.record == "off":
+        assert data["recording"] is None and data["recorded_samples"] == 0, data
+    else:
+        assert data["recording"] == data["recordings"][-1], data
+        if args.record == "on":
+            assert data["recorded_samples"] == data["output_samples"], data
+        else:
+            assert 0 < data["recorded_samples"] < data["output_samples"], data
+        wave = np.concatenate(waves)
+        data["recording_peak"] = float(np.max(np.abs(wave)))
+        data["recording_rms"] = float(np.sqrt(np.mean(wave**2)))
+    stopped = ui()
+    record = next(n for n in stopped.iter("node") if n.get("text") == "录音")
+    assert record.get("checked") == "false", "Recording remained enabled for the next session"
+    assert any(n.get("text") == ("已停止 · 录音已保存" if expected else "已停止") for n in stopped.iter("node"))
     if args.voice_id:
         assert data["voice_id"] == args.voice_id, data
-    data["duration_seconds"] = len(wave) / rate
-    data["peak"] = float(np.max(np.abs(wave)))
-    data["rms"] = float(np.sqrt(np.mean(wave**2)))
-    data["sample_rate"] = rate
-    if args.voice_id:
-        data["voice_controls_disabled_while_recording"] = True
+    data["duration_seconds"] = data["output_samples"] / 16000
+    data["voice_controls_disabled_while_running"] = True
     args.report.write_text(json.dumps(data, indent=2))
     print(json.dumps(data, indent=2), flush=True)
 

@@ -8,6 +8,7 @@ import android.os.Process;
 import java.io.File;
 import java.io.FileOutputStream;
 import org.json.JSONObject;
+import org.json.JSONArray;
 import java.util.concurrent.*;
 import java.util.Collections;
 import java.util.List;
@@ -17,7 +18,9 @@ public final class VoiceService extends Service {
     public final class LocalBinder extends Binder { VoiceService get() { return VoiceService.this; } }
     private final LocalBinder binder = new LocalBinder();
     private final ExecutorService coordinator = Executors.newSingleThreadExecutor();
-    volatile boolean ready, running, busy, monitoring, sharedReady;
+    volatile boolean ready, running, busy, sharedReady;
+    volatile boolean recordingEnabled;
+    private String recordingError;
     volatile boolean modelBusy = true;
     volatile String voiceId = "", voiceName = "未添加音色";
     volatile List<ModelFiles.Voice> voices = Collections.emptyList();
@@ -136,7 +139,7 @@ public final class VoiceService extends Service {
             startForeground(1, new Notification.Builder(this, "voice").setSmallIcon(android.R.drawable.ic_btn_speak_now)
                     .setContentTitle(voiceName + " · 实时变声").setContentText("麦克风转换中").setContentIntent(content).setOngoing(true)
                     .addAction(new Notification.Action.Builder(null, "停止", stop).build()).build());
-            startVoice(intent.getBooleanExtra("monitor", false));
+            startVoice();
         }
         return START_NOT_STICKY;
     }
@@ -145,11 +148,12 @@ public final class VoiceService extends Service {
         inputGateEnabled = enabled;
         getSharedPreferences("input", MODE_PRIVATE).edit().putBoolean("enabled", enabled).apply();
     }
-    private synchronized void startVoice(boolean listen) {
+    void setRecordingEnabled(boolean enabled) { recordingEnabled = enabled; }
+    private synchronized void startVoice() {
         if (running || busy) return;
         if (!ready || modelBusy) { status = "音色尚未就绪"; stopForeground(STOP_FOREGROUND_REMOVE); return; }
         cancelRequested = false; busy = true; status = "正在启动麦克风…";
-        coordinator.execute(() -> runVoice(listen));
+        coordinator.execute(this::runVoice);
     }
     void stopVoice() {
         cancelRequested = true;
@@ -158,17 +162,17 @@ public final class VoiceService extends Service {
         if (active != null) try { active.stop(); } catch (IllegalStateException ignored) { }
     }
     private void fail(String message) { failure = message; stopVoice(); }
-    private void runVoice(boolean monitor) {
+    private void runVoice() {
         Thread capture = null, playback = null;
         final String recordingVoice = voiceId;
         final boolean gateEnabled = inputGateEnabled;
-        File recording = new File(getFilesDir(), "voice-" + voiceId + "-" + System.currentTimeMillis() + ".wav");
+        VoiceRecording recording = new VoiceRecording(getFilesDir(), voiceId);
         failure = null; input.clear(); output.clear(); averageMs = lastMs = 0; processedSamples = outputSamples = 0;
-        monitoring = monitor; underruns = 0; startedAt = SystemClock.elapsedRealtime();
+        recordingError = null; underruns = 0; startedAt = SystemClock.elapsedRealtime();
         outputDevice = "系统默认设备"; outputDeviceType = AudioDeviceInfo.TYPE_UNKNOWN;
         firstOutputAt = 0;
         long calls = 0, totalNs = 0;
-        try (WaveFile writer = new WaveFile(recording)) {
+        try {
             NativeEngine.reset(engine);
             NativeEngine.inputGate(engine, gateEnabled ? ModelFiles.prepareInput(this).getAbsolutePath() : "");
             int minimum = AudioRecord.getMinBufferSize(16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
@@ -177,21 +181,19 @@ public final class VoiceService extends Service {
                     .setAudioFormat(new AudioFormat.Builder().setSampleRate(16000).setChannelMask(AudioFormat.CHANNEL_IN_MONO)
                             .setEncoding(AudioFormat.ENCODING_PCM_16BIT).build()).setBufferSizeInBytes(Math.max(minimum, 2560 * 4)).build();
             if (recorder.getState() != AudioRecord.STATE_INITIALIZED) throw new IllegalStateException("麦克风初始化失败");
-            if (monitor) {
-                int size = AudioTrack.getMinBufferSize(16000, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT);
-                if (size < 0) throw new IllegalStateException("播放设备不支持 16kHz 输出");
-                track = new AudioTrack.Builder().setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
-                                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
-                        .setAudioFormat(new AudioFormat.Builder().setSampleRate(16000).setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                                .setEncoding(AudioFormat.ENCODING_PCM_16BIT).build()).setBufferSizeInBytes(Math.max(size, 7680))
-                        .setTransferMode(AudioTrack.MODE_STREAM).setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY).build();
-                if (track.getState() != AudioTrack.STATE_INITIALIZED) throw new IllegalStateException("播放初始化失败");
-                track.play();
-            }
+            int size = AudioTrack.getMinBufferSize(16000, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT);
+            if (size < 0) throw new IllegalStateException("播放设备不支持 16kHz 输出");
+            track = new AudioTrack.Builder().setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+                    .setAudioFormat(new AudioFormat.Builder().setSampleRate(16000).setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                            .setEncoding(AudioFormat.ENCODING_PCM_16BIT).build()).setBufferSizeInBytes(Math.max(size, 7680))
+                    .setTransferMode(AudioTrack.MODE_STREAM).setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY).build();
+            if (track.getState() != AudioTrack.STATE_INITIALIZED) throw new IllegalStateException("播放初始化失败");
+            track.play();
             wakeLock = ((PowerManager)getSystemService(POWER_SERVICE)).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "rekoe:voice");
             wakeLock.acquire(60 * 60 * 1000L);
             if (cancelRequested) return;
-            running = true; status = monitor ? "实时监听中" : "转换录音中";
+            running = true; status = "实时变声中";
             recorder.startRecording();
             capture = new Thread(() -> {
                 Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO);
@@ -213,30 +215,28 @@ public final class VoiceService extends Service {
                     }
                 } catch (Exception e) { fail("采集失败：" + e.getMessage()); }
             }, "rekoe-capture");
-            if (monitor) {
-                playback = new Thread(() -> {
-                    Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO);
-                    try {
-                        while (running || !output.isEmpty()) {
-                            short[] pcm = output.poll(100, TimeUnit.MILLISECONDS);
-                            if (pcm == null) continue;
-                            int pos = 0;
-                            while (pos < pcm.length) {
-                                int n = track.write(pcm, pos, pcm.length - pos, AudioTrack.WRITE_BLOCKING);
-                                if (n <= 0) { fail("播放设备已断开"); return; } pos += n;
-                            }
-                            AudioDeviceInfo device = track.getRoutedDevice();
-                            if (device != null) {
-                                outputDeviceType = device.getType();
-                                outputDevice = device.getType() == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
-                                        ? "手机扬声器" : device.getProductName().toString();
-                            }
-                            underruns = track.getUnderrunCount();
+            playback = new Thread(() -> {
+                Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO);
+                try {
+                    while (running || !output.isEmpty()) {
+                        short[] pcm = output.poll(100, TimeUnit.MILLISECONDS);
+                        if (pcm == null) continue;
+                        int pos = 0;
+                        while (pos < pcm.length) {
+                            int n = track.write(pcm, pos, pcm.length - pos, AudioTrack.WRITE_BLOCKING);
+                            if (n <= 0) { fail("播放设备已断开"); return; } pos += n;
                         }
-                    } catch (Exception e) { fail("播放失败：" + e.getMessage()); }
-                }, "rekoe-playback");
-                playback.start();
-            }
+                        AudioDeviceInfo device = track.getRoutedDevice();
+                        if (device != null) {
+                            outputDeviceType = device.getType();
+                            outputDevice = device.getType() == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
+                                    ? "手机扬声器" : device.getProductName().toString();
+                        }
+                        underruns = track.getUnderrunCount();
+                    }
+                } catch (Exception e) { fail("播放失败：" + e.getMessage()); }
+            }, "rekoe-playback");
+            playback.start();
             capture.start();
             while (running || capture.isAlive() || !input.isEmpty()) {
                 short[] pcm = input.poll(100, TimeUnit.MILLISECONDS);
@@ -245,27 +245,34 @@ public final class VoiceService extends Service {
                 float[] wave = NativeEngine.process(engine, pcm, pcm.length);
                 long elapsed = System.nanoTime() - begin; totalNs += elapsed; calls++;
                 processedSamples += pcm.length; lastMs = elapsed / 1e6; averageMs = totalNs / 1e6 / calls;
-                emit(wave, writer, monitor && running);
+                emit(wave, recording, running);
             }
-            emit(NativeEngine.flush(engine), writer, false);
-            lastRecording = recording;
+            emit(NativeEngine.flush(engine), recording, false);
         } catch (Exception e) { failure = e.getMessage(); }
         finally {
             stopVoice();
+            finishRecording(recording);
+            recordingEnabled = false;
             if (capture != null) try { capture.join(1500); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
             if (track != null) try { track.pause(); track.flush(); } catch (Exception ignored) { }
             if (playback != null) try { playback.join(1500); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
             if (recorder != null) { recorder.release(); recorder = null; }
             if (track != null) { track.release(); track = null; }
             if (wakeLock != null && wakeLock.isHeld()) wakeLock.release();
-            monitoring = false; inputLevel = 0; busy = false;
-            status = failure == null ? "已停止 · 录音已保存" : failure;
+            inputLevel = 0;
+            status = failure != null ? failure : recordingError != null ? "已停止 · " + recordingError
+                    : recording.lastSaved() == null ? "已停止" : "已停止 · 录音已保存";
             try {
-                JSONObject metrics = new JSONObject().put("monitoring", monitor).put("input_samples", processedSamples)
+                JSONArray saved = new JSONArray();
+                for (File file : recording.saved) saved.put(file.getName());
+                JSONObject metrics = new JSONObject().put("input_samples", processedSamples)
                         .put("output_samples", outputSamples).put("average_chunk_ms", averageMs)
                         .put("first_generated_output_ms", firstOutputAt == 0 ? JSONObject.NULL : firstOutputAt - startedAt)
                         .put("wall_ms", SystemClock.elapsedRealtime() - startedAt).put("underruns", underruns)
-                        .put("failure", failure == null ? JSONObject.NULL : failure).put("recording", recording.getName())
+                        .put("failure", failure == null ? JSONObject.NULL : failure)
+                        .put("recording", recording.lastSaved() == null ? JSONObject.NULL : recording.lastSaved().getName())
+                        .put("recordings", saved).put("recorded_samples", recording.samples)
+                        .put("recording_error", recordingError == null ? JSONObject.NULL : recordingError)
                         .put("voice_id", recordingVoice).put("voice_name", voiceName);
                 metrics.put("input_gate_enabled", gateEnabled).put("capture_frame_samples", 512);
                 metrics.put("output_device_type", outputDeviceType).put("output_device", outputDevice);
@@ -274,15 +281,29 @@ public final class VoiceService extends Service {
                 }
             } catch (Exception ignored) { }
             stopForeground(STOP_FOREGROUND_REMOVE);
+            busy = false;
         }
     }
-    private void emit(float[] wave, WaveFile writer, boolean monitor) throws Exception {
-        if (wave.length == 0) return;
-        if (firstOutputAt == 0) firstOutputAt = SystemClock.elapsedRealtime();
+    private void finishRecording(VoiceRecording recording) {
+        try { recording.close(); }
+        catch (java.io.IOException error) { recordingError = "录音保存失败：" + error.getMessage(); }
+        if (recording.lastSaved() != null) lastRecording = recording.lastSaved();
+    }
+    private void emit(float[] wave, VoiceRecording recording, boolean play) throws Exception {
+        if (wave.length > 0 && firstOutputAt == 0) firstOutputAt = SystemClock.elapsedRealtime();
         short[] pcm = new short[wave.length];
         for (int i = 0; i < wave.length; ++i) pcm[i] = WaveFile.quantize(wave[i]);
-        writer.write(pcm); outputSamples += pcm.length;
-        if (monitor && !output.offer(pcm)) fail("播放缓冲积压，监听已停止");
+        outputSamples += pcm.length;
+        if (play && pcm.length > 0 && !output.offer(pcm)) fail("播放缓冲积压，变声已停止");
+        try { recording.write(pcm, recordingEnabled); }
+        catch (java.io.IOException error) {
+            recordingEnabled = false;
+            recordingError = "录音失败：" + error.getMessage();
+            finishRecording(recording);
+        }
+        if (recording.lastSaved() != null) lastRecording = recording.lastSaved();
+        if (running) status = recordingError != null ? "实时变声中 · " + recordingError
+                : recordingEnabled ? "实时变声中 · 录音中" : "实时变声中";
     }
     @Override public void onDestroy() {
         stopVoice();

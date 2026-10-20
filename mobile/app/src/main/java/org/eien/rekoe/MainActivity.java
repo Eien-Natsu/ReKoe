@@ -20,7 +20,7 @@ public final class MainActivity extends Activity {
     private ProgressBar meter;
     private Button start, play, save, voiceSelect;
     private ImageButton importPack, removePack;
-    private CheckBox monitor, inputGate;
+    private CheckBox record, inputGate;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private boolean bound, pendingStart;
     private MediaPlayer player;
@@ -107,8 +107,9 @@ public final class MainActivity extends Activity {
         meter.setProgressTintList(android.content.res.ColorStateList.valueOf(Color.rgb(35, 137, 112)));
         content.addView(meter, new LinearLayout.LayoutParams(-1, dp(10)));
         route = text("", 15, Color.rgb(98, 108, 118)); content.addView(route);
-        monitor = new CheckBox(this); monitor.setText("实时监听"); monitor.setTextSize(17); monitor.setChecked(true);
-        content.addView(monitor);
+        record = new CheckBox(this); record.setText("录音"); record.setTextSize(17); record.setEnabled(false);
+        record.setOnCheckedChangeListener((button, checked) -> { if (service != null) service.setRecordingEnabled(checked); });
+        content.addView(record);
         inputGate = new CheckBox(this); inputGate.setText("非语音静音"); inputGate.setTextSize(17);
         inputGate.setChecked(getSharedPreferences("input", MODE_PRIVATE).getBoolean("enabled", true));
         inputGate.setEnabled(false);
@@ -152,7 +153,7 @@ public final class MainActivity extends Activity {
         }
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 11);
-        startForegroundService(new Intent(this, VoiceService.class).setAction("start").putExtra("monitor", monitor.isChecked()));
+        startForegroundService(new Intent(this, VoiceService.class).setAction("start"));
     }
     @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(request, permissions, results);
@@ -190,11 +191,11 @@ public final class MainActivity extends Activity {
                 removePack.setEnabled(service.ready && !service.busy && !service.modelBusy);
                 label(start, service.busy ? "停止变声" : "开始变声");
                 start.setCompoundDrawablesWithIntrinsicBounds(service.busy ? android.R.drawable.ic_media_pause : android.R.drawable.ic_btn_speak_now, 0, 0, 0);
-                monitor.setEnabled(!service.busy);
+                record.setEnabled(service.ready && !service.modelBusy);
+                if (record.isChecked() != service.recordingEnabled) record.setChecked(service.recordingEnabled);
                 inputGate.setEnabled(!service.busy);
                 if (inputGate.isChecked() != service.inputGateEnabled) inputGate.setChecked(service.inputGateEnabled);
-                boolean listening = service.busy ? service.monitoring : monitor.isChecked();
-                label(route, listening ? "监听输出 · " + (service.busy ? service.outputDevice : "系统默认设备") : "仅录音");
+                label(route, "输出 · " + (service.busy ? service.outputDevice : "系统默认设备"));
                 meter.setProgress((int)(service.inputLevel * 100));
                 long seconds = service.processedSamples / 16000;
                 label(elapsed, String.format(Locale.ROOT, "%02d:%02d", seconds / 60, seconds % 60));

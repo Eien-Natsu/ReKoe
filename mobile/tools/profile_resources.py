@@ -112,7 +112,7 @@ def main():
                 "sampling_interval_s": args.interval, "memory_sampling_interval_s": 30,
                 "power_limitation": "USB charging; battery net charge is not app power; current_now inaccessible",
                 "cpu_definition": "100% = one logical core busy; 800% = all eight; proc utime+stime / CLK_TCK / uptime delta",
-                "recording_privacy": "Microphone output remains in app storage; no audio copied to host"}
+                "recording_privacy": "Only explicitly enabled recordings are saved in app storage; no audio copied to host"}
     metadata["frequency_configuration"] = shell(
         "for c in 0 4; do for f in scaling_cur_freq scaling_min_freq scaling_max_freq cpuinfo_max_freq scaling_governor; "
         "do printf 'cpu%s %s ' $c $f; cat /sys/devices/system/cpu/cpu$c/cpufreq/$f; done; done")
@@ -182,7 +182,7 @@ echo RECORDINGS; run-as {PACKAGE} sh -c 'for f in files/voice-*.wav; do stat -c 
                   "phases": summarize(samples), "sessions": sessions,
                   "finished_utc": datetime.now(timezone.utc).isoformat(), "raw_directory": str(out),
                   "limitations": ["Not a battery drain measurement: USB charging and current sensor access denied",
-                                  "No headphones attached if monitoring=false; no playback workload or acoustic latency measured",
+                                  "Playback follows system routing; active output device is recorded per session; acoustic latency is not measured",
                                   "Run length is recorded per phase; incomplete runs do not establish ten minute endurance",
                                   "Frequency snapshots cannot alone prove thermal throttling",
                                   "Ambient microphone audio is uncontrolled; model performs full inference on all blocks",

@@ -24,6 +24,7 @@ final class WaveFile implements AutoCloseable {
         header.put("WAVEfmt ".getBytes(java.nio.charset.StandardCharsets.US_ASCII)).putInt(16);
         header.putShort((short)1).putShort((short)1).putInt(16000).putInt(32000).putShort((short)2).putShort((short)16);
         header.put("data".getBytes(java.nio.charset.StandardCharsets.US_ASCII)).putInt((int)size);
-        file.seek(0); file.write(header.array()); file.close();
+        try { file.seek(0); file.write(header.array()); }
+        finally { file.close(); }
     }
 }
