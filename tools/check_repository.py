@@ -12,7 +12,7 @@ PRIVATE = ("models/", "assets/", "finetune_data/", "reference/", "third_party/",
            "runtime/traces/", "runtime/onnx/", "spike/traces/", "spike/onnx/", "mobile/traces/", "mobile/releases/",
            "mobile/baseline/", "mobile/app/src/main/assets/", "trainer/runtime/",
            ".venv", "mobile/.tools/", "mobile/.gradle/",
-           "mobile/build/", "mobile/app/build/", "mobile/app/.cxx/", "input_audio/runtime/")
+           "mobile/build/", "mobile/app/build/", "mobile/app/.cxx/", "tools/traces/")
 
 
 def digest(path):

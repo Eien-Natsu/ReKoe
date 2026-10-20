@@ -14,3 +14,5 @@ einops==0.8.0
 x-transformers==2.2.11
 huggingface-hub>=0.25
 tqdm>=4.66
+silero-vad==6.2.0
+imageio-ffmpeg==0.6.0

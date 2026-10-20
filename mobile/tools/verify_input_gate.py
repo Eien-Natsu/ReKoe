@@ -9,9 +9,8 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
-from input_audio.core import FRAME, replay
-from input_audio.detectors import Silero, sha
-from input_audio.evaluate import load_audio
+from runtime.input_gate import FRAME, replay, Silero
+from tools.audio import sha, load_audio
 
 
 def main():

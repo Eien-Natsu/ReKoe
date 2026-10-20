@@ -1,10 +1,8 @@
-"""Regression checks for causal gating, temporal integrity and honest scoring."""
+"""Regression checks for causal gating and temporal integrity."""
 import unittest
-import tempfile
-from pathlib import Path
 import numpy as np
 
-from .core import FRAME, RATE, GateConfig, StreamGate, AdaptiveEnergy, replay, measure, annotation_masks, offline_breath_gate
+from runtime.input_gate import FRAME, RATE, GateConfig, StreamGate, replay, Silero
 
 
 class GateTests(unittest.TestCase):
@@ -86,81 +84,17 @@ class GateTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 GateConfig(**kwargs)
 
-    def test_adaptive_energy_is_causal_and_does_not_bootstrap_from_speech(self):
-        detector = AdaptiveEnergy()
-        self.assertGreater(detector(np.ones(FRAME)*.1), .5)
-        self.assertLess(detector(np.ones(FRAME)*1e-4), .35)
-        a, b = AdaptiveEnergy(), AdaptiveEnergy()
-        for frame in [np.zeros(FRAME), np.ones(FRAME)*.01]:
-            self.assertEqual(a(frame), b(frame))
-        self.assertNotEqual(a(np.ones(FRAME)), b(np.zeros(FRAME)))
-
-    def test_breath_only_comparator_preserves_other_non_speech(self):
-        wave = np.ones(2000, np.float32)
-        mask = np.zeros(2000, bool)
-        mask[500:1000] = True
-        kept, removed, gain = offline_breath_gate(wave, mask, fade_ms=0)
-        np.testing.assert_array_equal(kept, ~mask)
-        np.testing.assert_array_equal(removed, mask)
-
-
-class MetricTests(unittest.TestCase):
-    def test_unlabeled_regions_are_not_assumed_speech(self):
-        metrics = measure(np.ones(RATE), np.zeros(RATE), [{"start": .1, "end": .2, "label": "breath"}])
-        self.assertIsNone(metrics["speech"])
-        self.assertEqual(metrics["breath"]["passed_fraction"], 0)
-        self.assertAlmostEqual(metrics["breath"]["seconds"], .1)
-
-    def test_silent_annotation_has_no_fake_attenuation(self):
-        metrics = measure(np.zeros(RATE), np.zeros(RATE), [{"start": 0, "end": 1, "label": "other"}])
-        self.assertIsNone(metrics["other"]["attenuation_db"])
-
-    def test_energy_ratio_is_sample_weighted(self):
-        gain = np.repeat([1., 0.], RATE//2)
-        metrics = measure(np.ones(RATE), gain, [{"start": 0, "end": 1, "label": "speech"}])
-        self.assertEqual(metrics["speech"]["output_to_input_energy"], .5)
-        self.assertAlmostEqual(metrics["speech"]["attenuation_db"], 3.0102999566)
-
-    def test_invalid_or_overlapping_annotations_rejected(self):
-        for rows in [[{"start": 0, "end": 2, "label": "speech"}],
-                     [{"start": 0, "end": .5, "label": "speech"}, {"start": .2, "end": .7, "label": "breath"}],
-                     [{"start": .2, "end": .1, "label": "speech"}]]:
-            with self.assertRaises(ValueError):
-                annotation_masks(rows, RATE)
 
 
 class SileroParity(unittest.TestCase):
     def test_adapter_matches_upstream_state_and_context(self):
         import torch
         from silero_vad import load_silero_vad
-        from .detectors import Silero
         native, reference = Silero(), load_silero_vad(onnx=True)
         rng = np.random.default_rng(42)
         for index in range(12):
             wave = rng.normal(0, .03 if index % 2 else 0, FRAME).astype(np.float32)
             self.assertAlmostEqual(native(wave), float(reference(torch.from_numpy(wave), RATE).item()), places=7)
-
-
-class ListeningPageTests(unittest.TestCase):
-    def render(self, mode, label=None):
-        from .evaluate import listening_page
-        case = {"id": "fixture", "waveform": [[0, 0]], "results": {mode: {}}}
-        if label is not None:
-            case["label"] = label
-        with tempfile.TemporaryDirectory() as folder:
-            listening_page(Path(folder), {"recordings": [case], "manifest_sha256": "fixture"})
-            return (Path(folder) / "index.html").read_text()
-
-    def test_single_mode_page_uses_escaped_label_and_stable_audio_paths(self):
-        page = self.render("silero", "recording <1>.m4a")
-        self.assertIn("recording &lt;1&gt;.m4a", page)
-        self.assertIn('src="fixture/silero/kept.wav"', page)
-        self.assertNotIn("Respiro", page)
-
-    def test_default_label_and_offline_context(self):
-        page = self.render("respiro")
-        self.assertIn("<h2>fixture</h2>", page)
-        self.assertIn("Respiro 为整段离线去呼吸对照。", page)
 
 
 if __name__ == "__main__":

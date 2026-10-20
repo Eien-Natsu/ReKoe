@@ -1,6 +1,8 @@
 """A bounded, frame-driven gate. Decisions may revise only un-emitted audio."""
-from collections import deque
 from dataclasses import dataclass
+import hashlib
+import importlib.metadata
+from pathlib import Path
 import math
 
 import numpy as np
@@ -84,25 +86,6 @@ class StreamGate:
         return self._emit(len(self.audio))
 
 
-class AdaptiveEnergy:
-    """Causal RMS/noise-floor baseline; deliberately not a breath classifier."""
-    def __init__(self, floor_db=-60., margin_db=12., history_frames=156):
-        if not math.isfinite(floor_db) or not math.isfinite(margin_db) or margin_db <= 0 or history_frames < 1:
-            raise ValueError("Invalid energy detector settings")
-        self.initial = floor_db
-        self.margin = margin_db
-        self.levels = deque(maxlen=history_frames)
-
-    def __call__(self, frame):
-        db = 20 * math.log10(max(float(np.sqrt(np.mean(np.asarray(frame, np.float64)**2))), 1e-8))
-        floor = float(np.percentile(self.levels, 20)) if self.levels else self.initial
-        # Do not let initial loud speech immediately become the noise floor.
-        floor = min(floor, self.initial + min(len(self.levels), 50) * .5)
-        score = float(np.clip((db-floor-self.margin/2)/self.margin, 0, 1))
-        self.levels.append(db)
-        return score
-
-
 def replay(wave, detector, config=GateConfig()):
     """Causal detector and gate with bounded state; final short frame is padded."""
     gate = StreamGate(config)
@@ -117,47 +100,27 @@ def replay(wave, detector, config=GateConfig()):
     return *arrays, probabilities
 
 
-def offline_breath_gate(wave, breath_mask, fade_ms=5):
-    """Breath-only attenuation; leaves other non-speech events untouched."""
-    gate = StreamGate(GateConfig(pre_roll_ms=0, hold_ms=0, fade_ms=fade_ms))
-    gate.audio = np.asarray(wave, np.float32).copy()
-    gate.mask = ~np.asarray(breath_mask, bool)
-    if gate.mask.shape != gate.audio.shape:
-        raise ValueError("Breath mask must match waveform")
-    gate.gain = 1.
-    return gate.finish()
+class Silero:
+    def __init__(self):
+        import silero_vad
+        import onnxruntime as ort
+        if importlib.metadata.version("silero-vad") != "6.2.0":
+            raise ValueError("Install the pinned silero-vad==6.2.0 package")
+        self.path = Path(silero_vad.__file__).parent / "data/silero_vad.onnx"
+        with self.path.open("rb") as source:
+            digest = hashlib.file_digest(source, "sha256").hexdigest()
+        if digest != "1a153a22f4509e292a94e67d6f9b85e8deb25b4988682b7e174c65279d8788e3":
+            raise ValueError("Unexpected Silero model checksum")
+        options = ort.SessionOptions()
+        options.intra_op_num_threads = options.inter_op_num_threads = 1
+        self.model = ort.InferenceSession(str(self.path), options, providers=["CPUExecutionProvider"])
+        self.state = np.zeros((2, 1, 128), np.float32)
+        self.context = np.zeros((1, 64), np.float32)
+        self.metadata = {"package": importlib.metadata.version("silero-vad"), "model_sha256": digest,
+                         "runtime": ort.__version__, "streaming": True, "frame_samples": FRAME}
 
-
-def intervals(mask):
-    changes = np.diff(np.pad(np.asarray(mask, np.int8), (1, 1)))
-    return [[int(a)/RATE, int(b)/RATE] for a, b in zip(np.flatnonzero(changes == 1), np.flatnonzero(changes == -1))]
-
-
-def annotation_masks(segments, length):
-    result = {name: np.zeros(length, bool) for name in ["speech", "breath", "other"]}
-    occupied = np.zeros(length, bool)
-    for row in segments:
-        start, end, label = row["start"], row["end"], row["label"]
-        if label not in result or not all(math.isfinite(v) for v in [start, end]) or not 0 <= start < end <= length/RATE+1e-8:
-            raise ValueError("Invalid annotation segment")
-        a, b = round(start*RATE), round(end*RATE)
-        if a == b or occupied[a:b].any():
-            raise ValueError("Annotations must be nonempty and disjoint")
-        result[label][a:b] = True
-        occupied[a:b] = True
-    return result
-
-
-def measure(wave, gain, segments):
-    """Unknown regions are never silently counted as speech ground truth."""
-    metrics = {}
-    for label, mask in annotation_masks(segments, len(wave)).items():
-        if not mask.any():
-            metrics[label] = None
-            continue
-        denominator = float(np.sum(wave[mask].astype(np.float64)**2))
-        ratio = float(np.sum((wave[mask].astype(np.float64)*gain[mask])**2)/denominator) if denominator > 1e-20 else None
-        metrics[label] = {"seconds": float(mask.sum()/RATE), "passed_fraction": float(np.mean(gain[mask] > .5)),
-                          "output_to_input_energy": ratio,
-                          "attenuation_db": -10*math.log10(max(ratio, 1e-12)) if ratio is not None else None}
-    return metrics
+    def __call__(self, wave):
+        joined = np.concatenate([self.context, wave.reshape(1, FRAME)], axis=1)
+        out, self.state = self.model.run(None, {"input": joined, "state": self.state, "sr": np.array(RATE, np.int64)})
+        self.context = joined[:, -64:].copy()
+        return float(out.item())

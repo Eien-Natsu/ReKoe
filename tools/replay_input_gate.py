@@ -1,40 +1,20 @@
-"""Replay WAVs through two causal gates and an offline breath-only comparator."""
+"""Replay local recordings through the accepted input gate."""
 import argparse
 from dataclasses import asdict
 import html
 import importlib.metadata
 import json
-import math
+import hashlib
 from pathlib import Path
 import time
 
 import numpy as np
-from scipy.signal import resample_poly
 import soundfile as sf
 
-from .core import RATE, FRAME, GateConfig, AdaptiveEnergy, replay, offline_breath_gate, intervals, measure
-from .detectors import Silero, Respiro, sha
+from runtime.input_gate import RATE, FRAME, GateConfig, replay, Silero
+from tools.audio import load_audio, sha
 
 ROOT = Path(__file__).resolve().parents[1]
-
-
-def load_audio(path, channel=None):
-    wave, rate = sf.read(path, dtype="float32", always_2d=True)
-    if not len(wave) or not np.isfinite(wave).all():
-        raise ValueError("Audio must be nonempty and finite")
-    channels = wave.shape[1]
-    if channels != 1 and channel is None:
-        raise ValueError("Multichannel WAV requires an explicit --channel index")
-    selected = 0 if channel is None else channel
-    if not 0 <= selected < channels:
-        raise ValueError("Selected channel does not exist")
-    wave = wave[:, selected]
-    if rate != RATE:
-        divisor = math.gcd(rate, RATE)
-        wave = resample_poly(wave, RATE//divisor, rate//divisor).astype(np.float32)
-    if np.max(np.abs(wave)) > 1:
-        raise ValueError("Input exceeds full scale; fix the recording instead of normalizing it silently")
-    return wave, rate, channels, selected
 
 
 def save_outputs(folder, wave, kept, removed, gain):
@@ -55,7 +35,7 @@ def listening_page(out, report):
         cid = case["id"]
         rows = []
         for mode, result in case["results"].items():
-            name = {"energy": "自适应音量门", "silero": "Silero 流式门控", "respiro": "Respiro 离线去呼吸"}[mode]
+            name = "非语音静音"
             rows.append(f'<tr><th>{name}</th><td><audio controls preload="none" src="{cid}/{mode}/kept.wav"></audio></td>'
                         f'<td><audio controls preload="none" src="{cid}/{mode}/removed.wav"></audio></td>'
                         f'<td><div class="rating" data-key="{cid}/{mode}">'
@@ -82,7 +62,7 @@ button{background:#13745b;color:white;border:0;border-radius:4px;padding:8px 14p
 td,th{border:0}audio{min-width:0}td:nth-child(2)::before{content:'保留';display:block;margin-bottom:6px;color:#5b6971}
 td:nth-child(3)::before{content:'静掉';display:block;margin-bottom:6px;color:#5b6971}th{font-weight:600}}
 </style><header><h1>ReKoe 输入筛选对照</h1><p>同一段录音 · 原始 / 保留 / 静掉</p>
-<small>CONTEXT全部输出按原始时间对齐，不代表设备播放延迟。</small>
+
 <p><button id="download">下载评分</button> <span id="save-state" role="status"></span></p></header><main>SECTIONS</main>
 <script id="plots" type="application/json">PLOTS</script><script>
 const plots=JSON.parse(document.querySelector('#plots').textContent);
@@ -100,87 +80,74 @@ for(const c of document.querySelectorAll('canvas')){const ctx=c.getContext('2d')
 v.forEach((p,i)=>{const x=i*c.width/v.length;ctx.moveTo(x,50-p[0]*45);ctx.lineTo(x,50-p[1]*45)});ctx.stroke();}
 </script></html>'''
     plots = json.dumps({c["id"]: c["waveform"] for c in report["recordings"]}, allow_nan=False)
-    context = "Respiro 为整段离线去呼吸对照。" if any("respiro" in c["results"] for c in report["recordings"]) else ""
     (out / "index.html").write_text(content.replace("SECTIONS", ''.join(sections)).replace("PLOTS", plots)
-                                   .replace("MANIFEST", report["manifest_sha256"]).replace("CONTEXT", context), encoding="utf-8")
+                                   .replace("MANIFEST", report["manifest_sha256"]), encoding="utf-8")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--manifest", type=Path, required=True)
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--inputs", type=Path, nargs="+")
+    source.add_argument("--manifest", type=Path)
     parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument("--modes", nargs="+", choices=["energy", "silero", "respiro"], default=["energy", "silero", "respiro"])
-    parser.add_argument("--respiro-source", type=Path, default=ROOT / "third_party/Respiro-en")
-    parser.add_argument("--channel", type=int, help="Explicit zero-based input channel; mono recordings use channel zero")
+    parser.add_argument("--channel", type=int)
     parser.add_argument("--open", dest="open_threshold", type=float, default=.5)
     parser.add_argument("--close", dest="close_threshold", type=float, default=.35)
     parser.add_argument("--pre-roll-ms", type=float, default=64)
     parser.add_argument("--hold-ms", type=float, default=96)
     parser.add_argument("--fade-ms", type=float, default=5)
-    parser.add_argument("--breath-threshold", type=float, default=.064)
-    parser.add_argument("--min-breath-ms", type=float, default=200)
     args = parser.parse_args()
     config = GateConfig(args.open_threshold, args.close_threshold, args.pre_roll_ms, args.hold_ms, args.fade_ms)
-    if not 0 < args.breath_threshold < 1 or not math.isfinite(args.min_breath_ms) or args.min_breath_ms < 0:
-        parser.error("Invalid breath detector settings")
-    manifest = json.loads(args.manifest.read_text())
-    if manifest.get("schema_version") != 1 or not manifest.get("recordings"):
-        parser.error("Expected schema_version 1 and nonempty recordings")
-    ids = [c["id"] for c in manifest["recordings"]]
-    if len(set(ids)) != len(ids) or any(not i or any(c not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-" for c in i) for i in ids):
+    if args.inputs:
+        rows = [{"id": f"recording_{i:02d}", "label": path.name, "audio": str(path.resolve()),
+                 "sha256": sha(path)} for i, path in enumerate(args.inputs)]
+        base = Path(".")
+    else:
+        manifest = json.loads(args.manifest.read_text())
+        if manifest.get("schema_version") != 1 or not manifest.get("recordings"):
+            parser.error("Expected schema_version 1 and nonempty recordings")
+        rows, base = manifest["recordings"], args.manifest.parent
+    ids = [row["id"] for row in rows]
+    if len(set(ids)) != len(ids) or any(not uid or any(c not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-" for c in uid) for uid in ids):
         parser.error("Recording IDs must be unique ASCII letters/digits/underscore/hyphen")
+    fingerprint = hashlib.sha256(json.dumps({"sources": [(r["id"], r["sha256"]) for r in rows],
+        "config": asdict(config), "channel": args.channel, "reference": sha(ROOT/"runtime/input_gate.py"),
+        "model": sha(ROOT/"mobile/input-model.json")}, sort_keys=True).encode()).hexdigest()
     args.out.mkdir(parents=True, exist_ok=False)
-    respiro = Respiro(args.respiro_source) if "respiro" in args.modes else None
     report = {"schema_version": 1, "completed": False, "rate": RATE, "gate_config": asdict(config),
-              "manifest_sha256": sha(args.manifest), "recordings": [],
-              "packages": {p: importlib.metadata.version(p) for p in ["numpy", "scipy", "soundfile"]},
-              "scope": "Source audio gating only; no denoising, voice conversion or Android audio routing. Unknown annotation regions are unscored.",
-              "timing": {"applies_to": ["energy", "silero"], "gate_buffer_ms": math.ceil(config.pre_roll_ms/32)*32, "detector_frame_ms": 32,
-                         "buffer_plus_frame_ms": math.ceil(config.pre_roll_ms/32)*32+32,
-                         "meaning": "Conservative frame-acquisition + gate-buffer budget, excludes compute and device I/O; exported WAVs are source-aligned."}}
-    for row in manifest["recordings"]:
-        source = (args.manifest.parent / row["audio"]).resolve()
-        if sha(source) != row["sha256"]:
+              "manifest_sha256": fingerprint, "recordings": [],
+              "packages": {p: importlib.metadata.version(p) for p in ["numpy", "scipy", "soundfile"]}}
+    prepared = {"schema_version": 1, "recordings": []}
+    for row in rows:
+        path = (base/row["audio"]).resolve()
+        if sha(path) != row["sha256"]:
             raise ValueError(f"Source checksum mismatch: {row['id']}")
-        wave, source_rate, channels, selected = load_audio(source, args.channel)
-        segments = row.get("segments", [])
-        # Validate labels even when only an offline comparator is requested.
-        measure(wave, np.ones(len(wave)), segments)
-        folder = args.out / row["id"]
+        wave, source_rate, channels, selected = load_audio(path, args.channel)
+        detector = Silero()
+        started = time.perf_counter()
+        kept, removed, gain, scores = replay(wave, detector, config)
+        elapsed = time.perf_counter()-started
+        folder = args.out/row["id"]
         folder.mkdir()
-        sf.write(folder / "input.wav", wave, RATE, subtype="FLOAT")
-        case = {"id": row["id"], "label": row.get("label", row["id"]), "source_sha256": row["sha256"], "source_rate": source_rate,
-                "source_channels": channels, "selected_channel": selected,
-                "seconds": len(wave)/RATE, "segments": segments, "annotation_scope": row.get("annotation_scope", "Only explicitly labeled intervals"),
-                "provenance": row.get("provenance", {}), "results": {},
-                "waveform": [[float(p.min()), float(p.max())] for p in np.array_split(wave, min(1000, len(wave)))]}
-        for mode in dict.fromkeys(args.modes):
-            detector = Silero() if mode == "silero" else AdaptiveEnergy() if mode == "energy" else respiro
-            started = time.perf_counter()
-            if mode == "respiro":
-                mask, probabilities, spans = detector(wave, args.breath_threshold, args.min_breath_ms)
-                kept, removed, gain = offline_breath_gate(wave, mask, config.fade_ms)
-            else:
-                kept, removed, gain, probabilities = replay(wave, detector, config)
-                spans = None
-            seconds = time.perf_counter()-started
-            save_outputs(folder / mode, wave, kept, removed, gain)
-            result = {"streaming": mode != "respiro", "processing_seconds": seconds, "rtf": seconds/(len(wave)/RATE),
-                      "timing_scope": "CPU replay incl. detector features + gate, excludes model load, file I/O and all device timing",
-                      "passed_intervals": intervals(gain > .5), "fully_muted_fraction": float(np.mean(gain == 0)),
-                      "metrics": measure(wave, gain, segments), "metadata": getattr(detector, "metadata", {"kind": "causal_adaptive_RMS"})}
-            if mode == "respiro":
-                result.update(breath_threshold=args.breath_threshold, min_breath_ms=args.min_breath_ms, detected_breaths=spans)
-            (folder / mode / "scores.json").write_text(json.dumps({"frame_hop_ms": 10 if mode == "respiro" else 32,
-                                                                    "scores": probabilities}, indent=2)+"\n")
-            case["results"][mode] = result
-            print(f"{row['id']} {mode}: replay RTF={result['rtf']:.4f}", flush=True)
-        report["recordings"].append(case)
-        (args.out / "report.json").write_text(json.dumps(report, indent=2, allow_nan=False)+"\n")
+        sf.write(folder/"input.wav", wave, RATE, subtype="FLOAT")
+        prepared["recordings"].append({"id": row["id"], "label": row.get("label", row["id"]),
+            "audio": str((folder/"input.wav").relative_to(args.out)), "sha256": sha(folder/"input.wav"),
+            "provenance": {"source": str(path), "source_sha256": row["sha256"]}})
+        save_outputs(folder/"silero", wave, kept, removed, gain)
+        (folder/"silero/scores.json").write_text(json.dumps({"frame_hop_ms": FRAME/RATE*1000, "scores": scores})+"\n")
+        report["recordings"].append({"id": row["id"], "label": row.get("label", row["id"]),
+            "source": str(path), "source_sha256": row["sha256"], "source_rate": source_rate,
+            "source_channels": channels, "selected_channel": selected, "seconds": len(wave)/RATE,
+            "waveform": [[float(p.min()), float(p.max())] for p in np.array_split(wave, min(1000, len(wave)))],
+            "results": {"silero": {"processing_seconds": elapsed, "rtf": elapsed/(len(wave)/RATE),
+                                   "fully_muted_fraction": float(np.mean(gain == 0)), "metadata": detector.metadata}}})
+        (args.out/"report.json").write_text(json.dumps(report, indent=2, allow_nan=False)+"\n")
+        print(f"{row['id']}: done", flush=True)
+    (args.out/"manifest.json").write_text(json.dumps(prepared, indent=2)+"\n")
     report["completed"] = True
-    (args.out / "report.json").write_text(json.dumps(report, indent=2, allow_nan=False)+"\n")
+    (args.out/"report.json").write_text(json.dumps(report, indent=2, allow_nan=False)+"\n")
     listening_page(args.out, report)
-    print(args.out / "index.html", flush=True)
+    print(args.out/"index.html", flush=True)
 
 
 if __name__ == "__main__":
