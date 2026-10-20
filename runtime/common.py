@@ -1,4 +1,4 @@
-"""Shared paths and helpers for the MeanVC2 on-device spike."""
+"""Shared paths and helpers for the MeanVC2 runtime."""
 from __future__ import annotations
 
 import sys
@@ -7,8 +7,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 MEANVC2 = ROOT / "third_party" / "MeanVC2"
 MODELS = ROOT / "models"
-TRACES = ROOT / "spike" / "traces"
-ONNX_DIR = ROOT / "spike" / "onnx"
+TRACES = ROOT / "runtime" / "traces"
+ONNX_DIR = ROOT / "runtime" / "onnx"
 TEST_WAV = ROOT / "third_party" / "MeanVC" / "src" / "runtime" / "example" / "test.wav"
 
 # Weight files live in models/ and are symlinked into the MeanVC2 tree at the

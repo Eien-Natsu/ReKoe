@@ -56,6 +56,27 @@ class LocalTrainingTests(unittest.TestCase):
         self.assertEqual(error.exception.code, 2)
         self.assertFalse(self.work.exists())
 
+    def test_feature_extraction_uses_relocated_entry_point(self):
+        import numpy as np
+        self.work.mkdir()
+        data = self.work / "data"
+        (data / "wavs").mkdir(parents=True)
+
+        def extract(command, **kwargs):
+            self.assertTrue(Path(command[2]).is_file())
+            target = Path(command[-1])
+            target.mkdir()
+            dim = 80 if target.name == "mels" else 256
+            np.save(target / "clip.npy", np.zeros((1, dim), np.float32))
+
+        protocol = {"splits": {"registration": ["clip"], "validation": [], "train": []}}
+        with patch.object(pipeline.subprocess, "run", side_effect=extract) as run:
+            pipeline.features(self.work, data, protocol)
+        self.assertEqual(Path(run.call_args_list[0].args[0][2]),
+                         pipeline.ROOT / "trainer/extract_xvector_runtime.py")
+        self.assertTrue((self.work / "registration.npy").is_file())
+        self.assertTrue(protocol["completed"])
+
     def test_cli_runs_local_recipe_through_existing_pipeline(self):
         def train(*args, **kwargs):
             (self.work / "training").mkdir()
@@ -64,13 +85,15 @@ class LocalTrainingTests(unittest.TestCase):
             })
         argv = ["pipeline", "--input", str(self.source), "--name", "Test", "--work", str(self.work)]
         with patch("sys.argv", argv), patch.object(pipeline, "prepare", return_value=(self.work, {})) as prepare, \
-                patch.object(pipeline, "features"), patch.object(pipeline.subprocess, "run", side_effect=train), \
+                patch.object(pipeline, "features"), patch.object(pipeline.subprocess, "run", side_effect=train) as run, \
                 patch.object(pipeline.shutil, "disk_usage", return_value=SimpleNamespace(free=16 * 1024**3)), \
                 patch.object(pipeline, "export") as export:
             pipeline.main()
         self.assertEqual(prepare.call_args.args[1]["name"], "Test")
         self.assertEqual(export.call_args.args[2]["best_step"], 200)
         self.assertTrue((self.work / "completed.json").is_file())
+        self.assertEqual(Path(run.call_args.args[0][2]), pipeline.ROOT / "trainer/train_corrected.py")
+        self.assertTrue(Path(run.call_args.args[0][2]).is_file())
 
 
 if __name__ == "__main__":

@@ -11,7 +11,8 @@ import soundfile as sf
 import torch
 import torchaudio.compliance.kaldi as kaldi
 
-from common import ROOT, MODELS, MEANVC2
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from runtime.common import ROOT, MODELS, MEANVC2, TRACES
 
 
 def digest(path):
@@ -39,7 +40,7 @@ def main():
     # Reject exact duplicate audio, not just overlapping file names.
     audio_hashes = [digest(p) for p in wavs]
     assert len(set(audio_hashes)) == len(wavs), "Duplicate WAVs in target corpus"
-    subprocess.run([sys.executable, str(ROOT / "spike/extract_xvector_runtime.py"),
+    subprocess.run([sys.executable, str(ROOT / "trainer/extract_xvector_runtime.py"),
                     "--input_dir", str(wavs[0].parent), "--output_dir", str(out / "xvectors")], check=True)
     sys.path.insert(0, str(MEANVC2))
     from preprocess.audio import load_wav, melspectrogram
@@ -80,14 +81,14 @@ def main():
     for split, ids in splits.items():
         lines = ["|".join([uid, *[str(out / f / (uid + ".npy")) for f in ["bns", "mels", "xvectors"]]]) for uid in ids]
         (out / (split + ".list")).write_text("\n".join(lines) + "\n")
-    manifest = json.loads((ROOT / "spike/traces/any_to_one_speech_data/manifest.json").read_text())
+    manifest = json.loads((TRACES / "any_to_one_speech_data/manifest.json").read_text())
     manifest["targets"] = {"3752": manifest["targets"]["3752"]}
     manifest["targets"]["3752"]["note"] = "Registration and target evaluation WAVs excluded from this new fine-tune. Sources are prior regression samples, not a fresh blind test."
     manifest["targets"]["3752"]["variants"] = ["stock", "ft_fresh_gtm"]
     (out / "eval_manifest.json").write_text(json.dumps(manifest, indent=2))
     protocol = {"splits": splits, "utterances": records,
                 "weights": {name: digest(MODELS / name) for name in ["wavlm_large_cfg.pt", "wavlm_large_finetune.pth", "fastu2pp_80ms.pt", "meanvc2_40ms_40ms.safetensors"]},
-                "source": {str(p.relative_to(ROOT)): digest(p) for p in [Path(__file__), ROOT / "spike/extract_xvector_runtime.py", MEANVC2 / "preprocess/audio.py", MEANVC2 / "preprocess/config.py"]}}
+                "source": {str(p.relative_to(ROOT)): digest(p) for p in [Path(__file__), ROOT / "trainer/extract_xvector_runtime.py", MEANVC2 / "preprocess/audio.py", MEANVC2 / "preprocess/config.py"]}}
     (out / "protocol.json").write_text(json.dumps(protocol, indent=2))
 
 

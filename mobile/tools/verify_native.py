@@ -20,7 +20,7 @@ def main():
     engine = ROOT / "mobile/app/src/main/cpp"
     binary = tools / "native_probe"
     host = tools / "ort-host"
-    subprocess.run([str(zig), "c++", "-std=c++17", "-O2", "-I" + str(host / "include"), "-I" + str(ROOT / "spike/android"),
+    subprocess.run([str(zig), "c++", "-std=c++17", "-O2", "-I" + str(host / "include"), "-I" + str(ROOT / "runtime/native"),
                     "-I" + str(engine), str(engine / "engine.cpp"), str(engine / "input_gate.cpp"), str(ROOT / "mobile/tools/native_probe.cpp"),
                     "-L" + str(host / "lib"), "-Wl,-rpath," + str(host / "lib"), "-lonnxruntime", "-o", str(binary)], check=True)
     folder = args.parity_dir.resolve()

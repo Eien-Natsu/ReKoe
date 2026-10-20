@@ -5,9 +5,9 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-import eval_finetune
-from prepare_retrain import split_ids
-from common import MODELS, import_run_rt
+from trainer import eval_finetune
+from trainer.prepare_retrain import split_ids
+from runtime.common import ROOT, MODELS, import_run_rt
 
 
 class RuntimeRegressions(unittest.TestCase):
@@ -39,7 +39,7 @@ class RuntimeRegressions(unittest.TestCase):
         model.gtm.assert_called_once_with("speaker")
 
     def test_large_architecture_flags(self):
-        cfg = json.loads(Path(__file__).with_name("wavlm_large_config.json").read_text())
+        cfg = json.loads((ROOT / "runtime/wavlm_large_config.json").read_text())
         for flag in ["layer_norm_first", "normalize", "relative_position_embedding", "gru_rel_pos"]:
             self.assertTrue(cfg[flag], flag)
         self.assertEqual(cfg["max_distance"], 800)

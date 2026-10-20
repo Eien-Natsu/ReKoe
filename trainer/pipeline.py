@@ -15,6 +15,8 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+if __package__ in (None, ""):
+    sys.path.insert(0, str(ROOT))
 RATE = 16000
 ENGINE = "meanvc2-120ms-40ms-fp32-s2-v1"
 ASSETS = ["dit.onnx", "spks.f32", "gtm_k.f32", "gtm_v.f32"]
@@ -132,7 +134,7 @@ def prepare(work, job):
 def features(work, data, protocol):
     import numpy as np
     stage(work, "提取音色与内容特征")
-    commands = [ROOT / "spike/extract_xvector_runtime.py", ROOT / "third_party/MeanVC2/preprocess/extract_mel.py",
+    commands = [ROOT / "trainer/extract_xvector_runtime.py", ROOT / "third_party/MeanVC2/preprocess/extract_mel.py",
                 ROOT / "third_party/MeanVC2/preprocess/extract_bn_160ms.py"]
     for script, directory in zip(commands, ["xvectors","mels","bns"]):
         subprocess.run([sys.executable,"-u",str(script),"--input_dir",str(data/"wavs"),"--output_dir",str(data/directory)],check=True)
@@ -157,9 +159,8 @@ def export(work, job, training):
     import onnx
     import onnxruntime as ort
     import torch
-    sys.path.insert(0,str(ROOT/"spike"))
-    from common import import_run_rt
-    from export_onnx import DiTForONNX
+    from runtime.common import import_run_rt
+    from runtime.export_onnx import DiTForONNX
     stage(work,"导出并校验音色包")
     torch.set_num_threads(1)
     torch.set_grad_enabled(False)
@@ -274,7 +275,7 @@ def main():
         data,protocol = prepare(work,job)
         features(work,data,protocol)
         stage(work,"微调模型")
-        subprocess.run([sys.executable,"-u",str(ROOT/"spike/train_corrected.py"),"--data",str(data),"--out",str(work/"training"),
+        subprocess.run([sys.executable,"-u",str(ROOT/"trainer/train_corrected.py"),"--data",str(data),"--out",str(work/"training"),
                         "--model","120ms","--epochs","80","--batch-size","8","--max-len","960","--warmup-steps","100",
                         "--checkpoint-interval","200","--learning-rate","5e-5"],check=True)
         training = json.loads((work/"training/training.json").read_text())

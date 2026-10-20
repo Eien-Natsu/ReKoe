@@ -12,6 +12,8 @@
 models/
 assets/
 finetune_data/
+runtime/onnx/
+runtime/traces/
 spike/onnx/
 spike/traces/
 

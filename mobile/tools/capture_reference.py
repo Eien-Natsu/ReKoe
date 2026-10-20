@@ -8,8 +8,8 @@ import soundfile as sf
 import torch
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "spike"))
-from common import import_run_rt
+sys.path.insert(0, str(ROOT))
+from runtime.common import import_run_rt
 
 
 def main():

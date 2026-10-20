@@ -1,4 +1,4 @@
-# Spike environment (Python 3.11)
+# Shared runtime environment (Python 3.11)
 # torch/torchaudio CPU wheels:
 #   pip install torch==2.5.1 torchaudio==2.5.1 --index-url https://download.pytorch.org/whl/cpu
 torch==2.5.1

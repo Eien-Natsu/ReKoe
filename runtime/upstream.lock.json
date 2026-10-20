@@ -2,7 +2,7 @@
   "MeanVC2": {
     "url": "https://github.com/ASLP-lab/MeanVC2.git",
     "base_commit": "0d39c8ae416a37edb9884db67334e4b9d0c3e308",
-    "patch": "spike/patches/meanvc2-runtime-training.patch",
+    "patch": "runtime/patches/meanvc2-runtime-training.patch",
     "verified_runtime_commit": "13acf84c1bf135ea5edad9c245b345289b06b33e"
   },
   "MeanVC": {

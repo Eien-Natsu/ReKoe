@@ -6,7 +6,7 @@ import numpy as np
 import torch
 import torchaudio.compliance.kaldi as kaldi
 
-from common import import_run_rt
+from runtime.common import import_run_rt
 
 
 def make_runner(preset):

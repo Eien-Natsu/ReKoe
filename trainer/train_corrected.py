@@ -16,7 +16,8 @@ import numpy as np
 import torch
 from safetensors.torch import load_file, save_file
 
-from common import ROOT, MODELS, MEANVC2
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from runtime.common import ROOT, MODELS, MEANVC2
 
 
 def main():

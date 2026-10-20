@@ -13,9 +13,9 @@ import torch
 import torch.nn.functional as F
 from torch import nn
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "third_party" / "MeanVC"))
-from common import MEANVC2, MODELS
+from runtime.common import MEANVC2, MODELS
 
 class DiTForONNX(torch.nn.Module):
     """Flatten kv_cache (list of 4 (k,v) tuples) into explicit tensor args."""

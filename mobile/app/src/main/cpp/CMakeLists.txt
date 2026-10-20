@@ -5,7 +5,7 @@ get_filename_component(REPO "${CMAKE_CURRENT_SOURCE_DIR}/../../../../.." ABSOLUT
 add_library(onnxruntime SHARED IMPORTED)
 set_target_properties(onnxruntime PROPERTIES IMPORTED_LOCATION "${REPO}/mobile/.tools/ort/jni/${ANDROID_ABI}/libonnxruntime.so")
 add_library(rekoe SHARED engine.cpp input_gate.cpp jni.cpp)
-target_include_directories(rekoe PRIVATE "${REPO}/mobile/.tools/ort/headers" "${REPO}/spike/android")
+target_include_directories(rekoe PRIVATE "${REPO}/mobile/.tools/ort/headers" "${REPO}/runtime/native")
 target_compile_options(rekoe PRIVATE -O3 -Wall -Wextra)
 target_link_options(rekoe PRIVATE "-Wl,-z,max-page-size=16384")
 target_link_libraries(rekoe PRIVATE onnxruntime log)

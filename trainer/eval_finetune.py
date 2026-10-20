@@ -14,8 +14,8 @@ import torch
 from safetensors.torch import save_file
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "spike"))
-from common import TEST_WAV, TRACES, import_run_rt  # noqa: E402
+sys.path.insert(0, str(ROOT))
+from runtime.common import TEST_WAV, TRACES, import_run_rt  # noqa: E402
 
 FT_CKPT = ROOT / "third_party/MeanVC2/ckpts/vc/spk3752_ft/model_last.pt"
 FT_SAFETENSORS = ROOT / "finetune_data/spk3752_ft.safetensors"

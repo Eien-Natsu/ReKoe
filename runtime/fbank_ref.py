@@ -15,8 +15,8 @@ import numpy as np
 import torch
 import torchaudio.compliance.kaldi as kaldi
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from common import TRACES
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from runtime.common import TRACES
 
 EPS = np.finfo(np.float32).eps
 
@@ -62,7 +62,7 @@ def fbank_ref(wav_i16: np.ndarray, mel_mat: np.ndarray) -> np.ndarray:
 def main():
     torch.set_grad_enabled(False)
     mel_mat = mel_matrix_80x201()
-    (TRACES / "feeds").mkdir(exist_ok=True)
+    (TRACES / "feeds").mkdir(parents=True, exist_ok=True)
     mel_mat.tofile(TRACES / "feeds" / "mel_matrix.f32")
     print(f"[fbank] mel matrix {mel_mat.shape} exported")
 
@@ -89,7 +89,7 @@ def main():
                       num_mel_bins=80, energy_floor=0.0, dither=0.0,
                       sample_frequency=16000).numpy()
     out = TRACES / "feeds" / "fbank_case"
-    out.mkdir(exist_ok=True)
+    out.mkdir(parents=True, exist_ok=True)
     wav.tofile(out / "wav.f32")
     (out / "wav.dims").write_text(str(len(wav)))
     ref.tofile(out / "expected.f32")

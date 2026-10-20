@@ -1,4 +1,4 @@
-# 训练环境与上游适配
+# 运行时适配与训练环境
 
 ## 上游代码
 
@@ -7,7 +7,7 @@
 ```bash
 git clone https://github.com/ASLP-lab/MeanVC2.git third_party/MeanVC2
 git -C third_party/MeanVC2 checkout 0d39c8ae416a37edb9884db67334e4b9d0c3e308
-git -C third_party/MeanVC2 apply ../../spike/patches/meanvc2-runtime-training.patch
+git -C third_party/MeanVC2 apply ../../runtime/patches/meanvc2-runtime-training.patch
 git clone https://github.com/ASLP-lab/MeanVC.git third_party/MeanVC
 git -C third_party/MeanVC checkout fe5286ae205a26ad4eba64395513130bd5974b46
 ```
@@ -28,5 +28,5 @@ git -C third_party/MeanVC checkout fe5286ae205a26ad4eba64395513130bd5974b46
 训练入口见 [本地训练器](../trainer/README.md)。
 
 ```bash
-.venv/bin/python -m unittest discover -s spike -p 'test_*.py' -v
+.venv/bin/python -m unittest discover -s runtime -p 'test_*.py' -v
 ```

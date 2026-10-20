@@ -32,7 +32,7 @@ def main():
     vc_binary = tools / "input_vc_probe"
     if args.voice_dir:
         subprocess.run([str(zig), "c++", "-std=c++17", "-O2", "-I" + str(host / "include"),
-                        "-I" + str(cpp), "-I" + str(ROOT / "spike/android"), str(cpp / "engine.cpp"),
+                        "-I" + str(cpp), "-I" + str(ROOT / "runtime/native"), str(cpp / "engine.cpp"),
                         str(cpp / "input_gate.cpp"), str(ROOT / "mobile/tools/native_probe.cpp"),
                         "-L" + str(host / "lib"), "-Wl,-rpath," + str(host / "lib"), "-lonnxruntime", "-o", str(vc_binary)], check=True)
     model = ROOT / "mobile/app/src/main/assets/input/silero_vad.onnx"
