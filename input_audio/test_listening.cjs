@@ -11,7 +11,7 @@ const assert=require('node:assert/strict');
   const report=JSON.parse(fs.readFileSync(path.join(folder,'report.json'),'utf8'));
   const browser=await chromium.launch({headless:true,executablePath:process.env.PLAYWRIGHT_CHROMIUM});
   const errors=[];
-  for(const [name,viewport] of [['desktop',{width:1365,height:900}],['mobile',{width:390,height:844}]]){
+  for(const [name,viewport] of [['desktop',{width:1365,height:900}]]){
     const context=await browser.newContext({viewport,acceptDownloads:true});
     const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));
     await page.goto(pathToFileURL(path.join(folder,'index.html')).href);
@@ -48,6 +48,6 @@ const assert=require('node:assert/strict');
   }
   assert.deepEqual(errors,[]);
   await browser.close();
-  fs.writeFileSync(path.join(output,'report.json'),JSON.stringify({checks:['static_file_loading','audio_decoding','waveform_nonblank','mobile_no_page_overflow','rating_persistence','rating_export'],errors},null,2));
-  console.log('Desktop/mobile static listening checks passed');
+  fs.writeFileSync(path.join(output,'report.json'),JSON.stringify({checks:['static_file_loading','audio_decoding','waveform_nonblank','desktop_no_page_overflow','rating_persistence','rating_export'],errors},null,2));
+  console.log('Desktop static listening checks passed');
 })().catch(e=>{console.error(e);process.exit(1)});

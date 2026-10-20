@@ -1,12 +1,19 @@
-"""Exercise the installed runtime, including short chunks and cache reset, without model weights."""
+"""Runtime configuration and streaming frontend regressions."""
+import json
 import itertools
+from pathlib import Path
+import sys
+import tempfile
+from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 import torch
 import torchaudio.compliance.kaldi as kaldi
 
-from runtime.common import import_run_rt
+from runtime import common
+from runtime.common import ROOT, import_run_rt
 
 
 def make_runner(preset):
@@ -69,6 +76,31 @@ class FrontendAlignmentTests(unittest.TestCase):
         self.assertIsNone(runner.frame_cache)
         self.assertIsNone(runner.encoder_output_cache)
         self.assertEqual(runner.asr_offset, runner._asr_offset_init)
+
+
+class RuntimeConfigTests(unittest.TestCase):
+    def test_upstream_patch_resolves_from_repository_root(self):
+        lock = json.loads((ROOT / "runtime/upstream.lock.json").read_text())
+        self.assertTrue((ROOT / lock["MeanVC2"]["patch"]).is_file())
+
+    def test_large_speaker_architecture_flags(self):
+        cfg = json.loads((ROOT / "runtime/wavlm_large_config.json").read_text())
+        for flag in ["layer_norm_first", "normalize", "relative_position_embedding", "gru_rel_pos"]:
+            self.assertTrue(cfg[flag], flag)
+        self.assertEqual(cfg["max_distance"], 800)
+
+    def test_runtime_paths_follow_the_configured_model_directory(self):
+        runtime = SimpleNamespace(MODEL_PATHS={"40ms": {}, "120ms": {}})
+        with tempfile.TemporaryDirectory() as folder:
+            models = Path(folder)
+            with patch.object(common, "MODELS", models), patch.dict(sys.modules, {"run_rt": runtime}):
+                self.assertIs(common.import_run_rt(), runtime)
+            self.assertEqual(runtime.VOCODER_PATH, str(models / "vocos.pt"))
+            self.assertEqual(runtime.SPEAKER_MODEL_PATH, str(models / "wavlm_large_finetune.pth"))
+            self.assertEqual(runtime.WAVLM_CONFIG_PATH, str(models / "wavlm_large_cfg.pt"))
+            for name, asr in [("40ms", "80ms"), ("120ms", "160ms")]:
+                self.assertEqual(runtime.MODEL_PATHS[name]["asr_ckpt"], str(models / f"fastu2pp_{asr}.pt"))
+                self.assertEqual(runtime.MODEL_PATHS[name]["ckpt"], str(models / f"meanvc2_{name}_40ms.safetensors"))
 
 
 if __name__ == "__main__":

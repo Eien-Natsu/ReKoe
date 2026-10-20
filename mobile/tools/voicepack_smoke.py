@@ -67,6 +67,11 @@ class Phone:
         tree = self.ready()
         return any(n.get("text") == name and n.get("content-desc") == "选择音色" for n in tree.iter("node"))
 
+    def check_installed(self, manifest):
+        installed = json.loads(self.adb("exec-out", "run-as", PACKAGE, "cat",
+                                        f"files/voices/{manifest['id']}/manifest.json").stdout)
+        assert installed == manifest, "Installed voice manifest differs from the source pack"
+
     def push(self, path, name=None):
         path = Path(path).resolve()
         host = subprocess.check_output(["wslpath", "-w", str(path)], text=True).strip() if self.base[0].endswith(".exe") else str(path)
@@ -166,6 +171,8 @@ def main():
     phone.adb("shell", "am", "force-stop", PACKAGE); phone.launch()
     assert phone.selected(manifest["name"])
     report["selection_survives_restart"] = True
+    phone.check_installed(manifest)
+    report["installed_manifest_matches_source"] = True
     print("Restart passed", flush=True)
     for kind in ["hash", "model"]:
         tree = phone.open_pack(f"rekoe-invalid-{kind}.zip")
@@ -180,6 +187,7 @@ def main():
         phone.push(args.second_pack, "rekoe-test-b.zip")
         phone.open_pack("rekoe-test-b.zip")
         assert phone.selected(second["name"])
+        phone.check_installed(second)
         phone.switch(manifest["name"]); phone.switch(second["name"])
         phone.remove()
         assert phone.selected(manifest["name"])

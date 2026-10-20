@@ -1,9 +1,13 @@
 import json
+import os
 from pathlib import Path
+import subprocess
+import sys
 import tempfile
 from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
+import zipfile
 
 from trainer import pipeline
 
@@ -56,7 +60,19 @@ class LocalTrainingTests(unittest.TestCase):
         self.assertEqual(error.exception.code, 2)
         self.assertFalse(self.work.exists())
 
-    def test_feature_extraction_uses_relocated_entry_point(self):
+    def test_cli_entry_points_from_another_working_directory(self):
+        environment = dict(os.environ)
+        environment.pop("PYTHONPATH", None)
+        for script in ["trainer/pipeline.py", "trainer/train_corrected.py",
+                       "trainer/extract_xvector_runtime.py", "mobile/tools/capture_reference.py"]:
+            with self.subTest(script=script):
+                result = subprocess.run([sys.executable, str(pipeline.ROOT / script), "--help"],
+                                        cwd=self.root, env=environment, capture_output=True,
+                                        text=True, timeout=45)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn("usage:", result.stdout)
+
+    def test_feature_extraction_writes_split_lists_and_registration(self):
         import numpy as np
         self.work.mkdir()
         data = self.work / "data"
@@ -75,6 +91,11 @@ class LocalTrainingTests(unittest.TestCase):
         self.assertEqual(Path(run.call_args_list[0].args[0][2]),
                          pipeline.ROOT / "trainer/extract_xvector_runtime.py")
         self.assertTrue((self.work / "registration.npy").is_file())
+        np.testing.assert_array_equal(np.load(self.work / "registration.npy"), np.zeros((1, 256)))
+        self.assertEqual((data / "registration.list").read_text(),
+                         "|".join(["clip", *[str(data / name / "clip.npy") for name in ["bns", "mels", "xvectors"]]]) + "\n")
+        self.assertEqual((data / "train.list").read_text(), "\n")
+        self.assertEqual((data / "validation.list").read_text(), "\n")
         self.assertTrue(protocol["completed"])
 
     def test_cli_runs_local_recipe_through_existing_pipeline(self):
@@ -94,6 +115,61 @@ class LocalTrainingTests(unittest.TestCase):
         self.assertTrue((self.work / "completed.json").is_file())
         self.assertEqual(Path(run.call_args.args[0][2]), pipeline.ROOT / "trainer/train_corrected.py")
         self.assertTrue(Path(run.call_args.args[0][2]).is_file())
+
+    def test_export_recomputes_speaker_memory_from_selected_weights(self):
+        import numpy as np
+        import onnx.checker
+        import onnxruntime
+        import torch
+        from runtime import common, export_onnx
+
+        self.addCleanup(torch.set_grad_enabled, torch.is_grad_enabled())
+        (self.work / "training").mkdir(parents=True)
+        checkpoint = self.work / "training/selected.safetensors"
+        checkpoint.write_bytes(b"selected weights")
+        embedding = np.arange(256, dtype=np.float32).reshape(1, 256)
+        np.save(self.work / "registration.npy", embedding)
+        shared = self.root / "mobile/app/src/main/assets/shared"
+        shared.mkdir(parents=True)
+        assets = {}
+        for name in ["asr.onnx", "vocos.onnx", "mel_matrix.f32"]:
+            (shared / name).write_bytes(name.encode())
+            assets[name] = {"sha256": pipeline.sha(shared / name)}
+        pipeline.write_json(self.root / "mobile/shared-models.json",
+                            {"assets": assets, "upstream_commit": "test-runtime"})
+        model = Mock()
+        model.eval.return_value = model
+        model.modules.return_value = []
+        memory = (torch.full((1, 32, 256), 7.), torch.full((1, 32, 256), 11.))
+        model.gtm.return_value = memory
+        load_model = Mock(return_value=model)
+        wrapper = Mock(side_effect=lambda *values: (torch.zeros_like(values[0]), *values[8:]))
+        wrapper.eval.return_value = wrapper
+        session = Mock()
+        session.run.side_effect = lambda _, feed: [np.zeros_like(feed["x"]),
+                                                   *[feed[f"kv_in_{i}"] for i in range(8)]]
+
+        # Isolate model loading and ONNX execution while exercising the actual pack exporter.
+        with patch.object(pipeline, "ROOT", self.root), \
+                patch.object(common, "import_run_rt", return_value=SimpleNamespace(_load_vc_model=load_model)), \
+                patch.object(export_onnx, "DiTForONNX", return_value=wrapper), \
+                patch.dict(sys.modules, {"src.dit_modules": SimpleNamespace(RMSNorm=object)}), \
+                patch.object(torch.onnx, "export", side_effect=lambda *a, **k: Path(a[2]).write_bytes(b"test graph")), \
+                patch.object(onnx.checker, "check_model"), \
+                patch.object(onnxruntime, "InferenceSession", return_value=session):
+            pipeline.export(self.work, {"id": "test-job", "name": "Test"}, {"best_step": 200})
+
+        load_model.assert_called_once_with(
+            str(self.root / "third_party/MeanVC2/src/config/config_120ms_40ms.json"), str(checkpoint), "cpu")
+        model.gtm.assert_called_once()
+        np.testing.assert_array_equal(model.gtm.call_args.args[0].numpy(), embedding)
+        with zipfile.ZipFile(self.work / "result.voicepack.zip") as archive:
+            self.assertEqual(set(archive.namelist()), {"manifest.json", *pipeline.ASSETS})
+            manifest = json.loads(archive.read("manifest.json"))
+            self.assertEqual(manifest["provenance"]["checkpoint_sha256"], pipeline.sha(checkpoint))
+            self.assertEqual(manifest["provenance"]["training_step"], 200)
+            for name, expected in zip(["gtm_k.f32", "gtm_v.f32"], memory):
+                np.testing.assert_array_equal(np.frombuffer(archive.read(name), dtype="<f4"), expected.numpy().ravel())
 
 
 if __name__ == "__main__":
