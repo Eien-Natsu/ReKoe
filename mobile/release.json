@@ -1,21 +1,20 @@
 {
   "product": "ReKoe",
-  "version": "0.4.0",
-  "version_code": 4,
+  "version": "0.5.0",
+  "version_code": 5,
   "date": "2026-10-21",
   "application_id": "org.eien.rekoe",
   "minimum_android_api": 28,
   "abi": "arm64-v8a",
   "signing": "debug",
   "signing_certificate_sha256": "a05662c59fe8ec162190c587521f20f81af859c177cac9fd907c3e6a99982747",
-  "same_signer_as_v0_3_0": true,
+  "same_signer_as_v0_4_0": true,
   "bundled_target_voices": 0,
   "input_filter": "silero-vad-6.2.0",
-  "background_denoising": false,
   "assets": {
-    "rekoe-0.4.0-arm64.apk": {
-      "bytes": 133929002,
-      "sha256": "f74c9c7c988ace4919a717255da01839d1648071d161ab665011dc0f948c595a"
+    "rekoe-0.5.0-arm64.apk": {
+      "bytes": 134007452,
+      "sha256": "2acf2e2ba8b4dff20e595e708a36296b901c29ad3aa1e30fcaac1d954da8c365"
     },
     "rekoe-shared-models-v1.tar.gz": {
       "bytes": 101604981,
@@ -24,17 +23,17 @@
   },
   "validation": {
     "voice_pack_unit_tests": 14,
-    "python_unit_tests": 35,
-    "native_input_gate_cases": 20,
-    "native_vc_pipeline_parity_cases": 8,
-    "disabled_gate_capture_block_parity_cases": 8,
-    "native_gate_gain_exact": true,
+    "python_unit_tests": 44,
     "apk_asset_whitelist_verified": true,
     "apk_signature_verified": true,
-    "user_accepted_input_gate_on_device_before_release": true,
-    "current_release_device_retested": false,
-    "physical_headphone_latency_tested": false,
-    "sustained_thermal_tested": false,
-    "scope": "Fresh clean Android build, unit tests, host native input-gate and VC pipeline parity, exact APK asset whitelist and signing checks. No new device listening, latency or thermal validation."
+    "current_release_device_retested": true,
+    "device_model": "MI 8",
+    "device_android_api": 29,
+    "upgrade_install_verified": true,
+    "speaker_monitoring_route_verified": true,
+    "recording_only_verified": true,
+    "automated_device_test_media_volume": 0,
+    "physical_headphone_hotplug_tested": false,
+    "scope": "Final APK upgrade on MI 8 (API 29), microphone streaming, speaker routing at zero media volume, recording-only mode, stop/save lifecycle and WAV validation."
   }
 }

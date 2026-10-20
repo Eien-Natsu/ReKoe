@@ -5,10 +5,10 @@ ReKoe 是一个支持自定义音色包的 Android 端侧变声应用。
 
 ## 下载与使用
 
-[下载 ReKoe v0.4.0](https://github.com/Eien-Natsu/ReKoe/releases/tag/v0.4.0)
+[下载 ReKoe v0.5.0](https://github.com/Eien-Natsu/ReKoe/releases/tag/v0.5.0)
 适用于 Android 9+、arm64。
 
-1. 安装 `rekoe-0.4.0-arm64.apk`。
+1. 安装 `rekoe-0.5.0-arm64.apk`。
 2. 使用 [本地训练器](trainer/README.md)生成目标音色包，或准备已有的兼容音色包。
 3. 在应用中导入音色包并开始变声。
 
