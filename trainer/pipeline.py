@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import sys
 import time
+import uuid
 import zipfile
 from pathlib import Path
 
@@ -39,6 +40,25 @@ def write_json(path, value):
 def stage(work, message):
     write_json(work / "progress.json", {"stage": message, "updated": time.time()})
     print(message, flush=True)
+
+
+def initialize(work, source, name):
+    if not source.is_dir():
+        raise ValueError("Input must be an audio directory")
+    if not name.strip() or len(name.encode("utf-16-le")) // 2 > 64 or any(
+        ord(c) < 32 or 127 <= ord(c) <= 159 for c in name
+    ):
+        raise ValueError("Name must contain 1-64 UTF-16 code units without control characters")
+    files = sorted(p for p in source.iterdir() if p.is_file() and p.suffix.lower() in FORMATS)
+    if not files:
+        raise ValueError("Input directory contains no supported audio")
+    work.mkdir(parents=True, exist_ok=False)
+    (work / "input").mkdir()
+    entries = []
+    for slot, path in enumerate(files):
+        shutil.copy2(path, work / "input" / f"{slot}{path.suffix.lower()}")
+        entries.append({"slot": slot, "name": path.name})
+    write_json(work / "job.json", {"id": str(uuid.uuid4()), "name": name, "files": entries})
 
 
 def prepare(work, job):
@@ -205,9 +225,15 @@ def export(work, job, training):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--work",type=Path)
+    parser.add_argument("--input",type=Path,help="Local audio directory; creates a fresh work directory")
+    parser.add_argument("--name",help="Target voice display name; required with --input")
     parser.add_argument("--check",action="store_true")
     parser.add_argument("--export-only",action="store_true",help="Revalidate/export an existing completed training run")
     args = parser.parse_args()
+    if args.input and (not args.work or not args.name or args.check or args.export_only):
+        parser.error("--input requires --work and --name, without --check or --export-only")
+    if args.name and not args.input:
+        parser.error("--name requires --input")
     if args.check:
         import torch
         import onnx
@@ -228,6 +254,11 @@ def main():
     if not args.work:
         parser.error("--work or --check is required")
     work = args.work.resolve()
+    if args.input:
+        try:
+            initialize(work, args.input.resolve(), args.name)
+        except (OSError, ValueError) as error:
+            parser.error(str(error))
     job = json.loads((work/"job.json").read_text())
     if args.export_only:
         training = json.loads((work/"training/training.json").read_text())
