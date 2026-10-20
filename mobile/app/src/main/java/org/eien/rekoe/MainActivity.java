@@ -6,6 +6,7 @@ import android.content.*;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.media.AudioManager;
 import android.media.MediaPlayer;
 import android.os.*;
 import android.view.*;
@@ -48,6 +49,7 @@ public final class MainActivity extends Activity {
     }
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
+        setVolumeControlStream(AudioManager.STREAM_MUSIC);
         getWindow().setStatusBarColor(Color.rgb(250, 251, 252)); getWindow().setNavigationBarColor(Color.rgb(250, 251, 252));
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
         ScrollView scroll = new ScrollView(this); scroll.setFillViewport(true);
@@ -105,7 +107,7 @@ public final class MainActivity extends Activity {
         meter.setProgressTintList(android.content.res.ColorStateList.valueOf(Color.rgb(35, 137, 112)));
         content.addView(meter, new LinearLayout.LayoutParams(-1, dp(10)));
         route = text("", 15, Color.rgb(98, 108, 118)); content.addView(route);
-        monitor = new CheckBox(this); monitor.setText("耳机实时监听"); monitor.setTextSize(17); monitor.setChecked(true);
+        monitor = new CheckBox(this); monitor.setText("实时监听"); monitor.setTextSize(17); monitor.setChecked(true);
         content.addView(monitor);
         inputGate = new CheckBox(this); inputGate.setText("非语音静音"); inputGate.setTextSize(17);
         inputGate.setChecked(getSharedPreferences("input", MODE_PRIVATE).getBoolean("enabled", true));
@@ -188,10 +190,11 @@ public final class MainActivity extends Activity {
                 removePack.setEnabled(service.ready && !service.busy && !service.modelBusy);
                 label(start, service.busy ? "停止变声" : "开始变声");
                 start.setCompoundDrawablesWithIntrinsicBounds(service.busy ? android.R.drawable.ic_media_pause : android.R.drawable.ic_btn_speak_now, 0, 0, 0);
-                monitor.setEnabled(!service.busy && service.headphones());
+                monitor.setEnabled(!service.busy);
                 inputGate.setEnabled(!service.busy);
                 if (inputGate.isChecked() != service.inputGateEnabled) inputGate.setChecked(service.inputGateEnabled);
-                label(route, service.headphones() ? "耳机已连接" : "耳机未连接 · 录音模式");
+                boolean listening = service.busy ? service.monitoring : monitor.isChecked();
+                label(route, listening ? "监听输出 · " + (service.busy ? service.outputDevice : "系统默认设备") : "仅录音");
                 meter.setProgress((int)(service.inputLevel * 100));
                 long seconds = service.processedSamples / 16000;
                 label(elapsed, String.format(Locale.ROOT, "%02d:%02d", seconds / 60, seconds % 60));

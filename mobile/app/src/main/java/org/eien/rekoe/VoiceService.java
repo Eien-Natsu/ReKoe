@@ -26,6 +26,8 @@ public final class VoiceService extends Service {
     volatile double averageMs, lastMs;
     volatile long startedAt, processedSamples, outputSamples;
     volatile int underruns;
+    volatile String outputDevice = "系统默认设备";
+    private volatile int outputDeviceType = AudioDeviceInfo.TYPE_UNKNOWN;
     volatile File lastRecording;
     private long engine;
     private File builtin;
@@ -138,14 +140,6 @@ public final class VoiceService extends Service {
         }
         return START_NOT_STICKY;
     }
-    boolean headphones() {
-        for (AudioDeviceInfo d : getSystemService(AudioManager.class).getDevices(AudioManager.GET_DEVICES_OUTPUTS))
-            if (d.getType() == AudioDeviceInfo.TYPE_WIRED_HEADPHONES || d.getType() == AudioDeviceInfo.TYPE_WIRED_HEADSET
-                    || d.getType() == AudioDeviceInfo.TYPE_USB_HEADSET || d.getType() == AudioDeviceInfo.TYPE_USB_DEVICE
-                    || d.getType() == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP || d.getType() == AudioDeviceInfo.TYPE_BLUETOOTH_SCO
-                    || (Build.VERSION.SDK_INT >= 31 && d.getType() == AudioDeviceInfo.TYPE_BLE_HEADSET)) return true;
-        return false;
-    }
     synchronized void setInputGateEnabled(boolean enabled) {
         if (busy) return;
         inputGateEnabled = enabled;
@@ -155,8 +149,7 @@ public final class VoiceService extends Service {
         if (running || busy) return;
         if (!ready || modelBusy) { status = "音色尚未就绪"; stopForeground(STOP_FOREGROUND_REMOVE); return; }
         cancelRequested = false; busy = true; status = "正在启动麦克风…";
-        final boolean monitor = listen && headphones();
-        coordinator.execute(() -> runVoice(monitor));
+        coordinator.execute(() -> runVoice(listen));
     }
     void stopVoice() {
         cancelRequested = true;
@@ -172,6 +165,7 @@ public final class VoiceService extends Service {
         File recording = new File(getFilesDir(), "voice-" + voiceId + "-" + System.currentTimeMillis() + ".wav");
         failure = null; input.clear(); output.clear(); averageMs = lastMs = 0; processedSamples = outputSamples = 0;
         monitoring = monitor; underruns = 0; startedAt = SystemClock.elapsedRealtime();
+        outputDevice = "系统默认设备"; outputDeviceType = AudioDeviceInfo.TYPE_UNKNOWN;
         firstOutputAt = 0;
         long calls = 0, totalNs = 0;
         try (WaveFile writer = new WaveFile(recording)) {
@@ -226,12 +220,16 @@ public final class VoiceService extends Service {
                         while (running || !output.isEmpty()) {
                             short[] pcm = output.poll(100, TimeUnit.MILLISECONDS);
                             if (pcm == null) continue;
-                            // Never feed the loudspeaker when headphones are unplugged.
-                            if (!headphones()) { fail("耳机已断开，监听已停止"); break; }
                             int pos = 0;
                             while (pos < pcm.length) {
                                 int n = track.write(pcm, pos, pcm.length - pos, AudioTrack.WRITE_BLOCKING);
                                 if (n <= 0) { fail("播放设备已断开"); return; } pos += n;
+                            }
+                            AudioDeviceInfo device = track.getRoutedDevice();
+                            if (device != null) {
+                                outputDeviceType = device.getType();
+                                outputDevice = device.getType() == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
+                                        ? "手机扬声器" : device.getProductName().toString();
                             }
                             underruns = track.getUnderrunCount();
                         }
@@ -270,6 +268,7 @@ public final class VoiceService extends Service {
                         .put("failure", failure == null ? JSONObject.NULL : failure).put("recording", recording.getName())
                         .put("voice_id", recordingVoice).put("voice_name", voiceName);
                 metrics.put("input_gate_enabled", gateEnabled).put("capture_frame_samples", 512);
+                metrics.put("output_device_type", outputDeviceType).put("output_device", outputDevice);
                 try (FileOutputStream file = new FileOutputStream(new File(getFilesDir(), "live_session.json"))) {
                     file.write(metrics.toString(2).getBytes(java.nio.charset.StandardCharsets.UTF_8));
                 }

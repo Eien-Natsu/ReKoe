@@ -12,5 +12,6 @@ public final class LiveControls extends UiAutomatorTestCase {
         assertFalse(new UiObject(new UiSelector().description("导入音色包")).isEnabled());
         assertFalse(new UiObject(new UiSelector().description("移除当前音色")).isEnabled());
         assertFalse(new UiObject(new UiSelector().description("选择音色")).isEnabled());
+        assertFalse(new UiObject(new UiSelector().text("实时监听")).isEnabled());
     }
 }
