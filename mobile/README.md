@@ -5,7 +5,7 @@
 需要 Linux/WSL、Python 3.11+、JDK 17+、curl 和 GitHub CLI：
 
 ```bash
-gh release download v0.5.0 --repo Eien-Natsu/ReKoe \
+gh release download v0.6.0 --repo Eien-Natsu/ReKoe \
   --pattern 'rekoe-shared-models-v1.tar.gz' --dir mobile/releases
 tar -xzf mobile/releases/rekoe-shared-models-v1.tar.gz
 python3 mobile/tools/prepare_input_model.py
