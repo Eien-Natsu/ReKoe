@@ -1,5 +1,6 @@
 """Exercise continuous playback and optional recording on the actual microphone path."""
 import argparse
+import base64
 import json
 from pathlib import Path
 import subprocess
@@ -21,6 +22,8 @@ def main():
     ap.add_argument("--voice-id")
     ap.add_argument("--record", choices=["on", "off", "toggle"], default="off")
     ap.add_argument("--expect-output-type", type=int, help="Expected Android AudioDeviceInfo output type")
+    ap.add_argument("--output-label", help="Select this output before starting conversion")
+    ap.add_argument("--switch-output", action="append", default=[], help="Switch to an output while converting; repeat for multiple switches")
     ap.add_argument("--java-home", type=Path, default=os.environ.get("JAVA_HOME"))
     ap.add_argument("--report", type=Path, default=ROOT / "mobile/traces/live_validation.json")
     ap.add_argument("--out", type=Path, default=ROOT / "mobile/traces/voicepacks/live")
@@ -28,7 +31,7 @@ def main():
     if args.java_home is None:
         ap.error("Set JAVA_HOME or pass --java-home")
     base = [args.adb, "-s", args.serial]
-    def adb(*cmd, **kw): return subprocess.run([*base, *cmd], check=True, **kw)
+    def adb(*cmd, **kw): return subprocess.run([*base, *cmd], check=kw.pop("check", True), **kw)
     recording_active = False
     def cleanup():
         if recording_active:
@@ -72,8 +75,9 @@ def main():
     adb("shell", "am", "start", "-W", "-f", "0x14000000", "-n", PACKAGE + "/.MainActivity", capture_output=True)
     for _ in range(15):
         tree = ui()
-        button = next((n for n in tree.iter("node") if n.get("text") == "开始变声" and n.get("enabled") == "true"), None)
-        if button is not None: break
+        button = next((n for n in tree.iter("node") if n.get("text") == "开始变声"), None)
+        if button is not None and button.get("enabled") == "true": break
+        if button is None: adb("shell", "input", "swipe", "700", "1600", "700", "1000", "300")
         time.sleep(1)
     else: raise RuntimeError("App did not reach ready state")
     assert not any(n.get("text") == "实时监听" for n in tree.iter("node")), "Playback must not be optional"
@@ -81,23 +85,40 @@ def main():
     assert record.get("enabled") == "true" and record.get("checked") == "false", "Recording must default to off"
     if args.record == "on":
         tap(record)
+    if args.output_label:
+        tap(next(n for n in tree.iter("node") if n.get("content-desc") == "选择输出设备"))
+        options = ui()
+        tap(next(n for n in options.iter("node") if n.get("text") == args.output_label
+                 and n.get("class") == "android.widget.CheckedTextView"))
     before = recordings()
     adb("shell", "pm", "grant", PACKAGE, "android.permission.RECORD_AUDIO", capture_output=True)
     screen("ready")
+    adb("shell", "run-as", PACKAGE, "rm", "-f", "files/live_session.json", capture_output=True)
     tap(button)
     recording_active = True
     time.sleep(2)
+    switches = ["-e", "output_count", str(len(args.switch_output))]
+    def encoded(label):
+        return base64.urlsafe_b64encode(label.encode("utf-8")).decode("ascii")
+    if args.output_label:
+        switches += ["-e", "initial_output", encoded(args.output_label)]
+    for index, label in enumerate(args.switch_output):
+        switches += ["-e", "output_" + str(index), encoded(label)]
     result = adb("shell", "uiautomator", "runtest", "/data/local/tmp/live-controls.jar", "-c", "org.eien.probe.LiveControls",
-                 "-e", "recording_mode", args.record, capture_output=True, timeout=35)
-    (folder / "live_controls.txt").write_bytes(result.stdout)
+                 "-e", "recording_mode", args.record, *switches, capture_output=True, check=False,
+                 timeout=35 + 15 * len(args.switch_output))
+    (folder / "live_controls.txt").write_bytes(result.stdout + result.stderr)
+    result.check_returncode()
     assert b"OK (1 test)" in result.stdout and b"FAILURES" not in result.stdout, result.stdout.decode(errors="replace")
     time.sleep(15)
     screen("running")
-    # The timer updates every second; a hierarchy dump can wait for idle.
-    # Use the previously verified start/stop button bounds for the stop command.
-    tap(button)
+    result = adb("shell", "uiautomator", "runtest", "/data/local/tmp/live-controls.jar", "-c", "org.eien.probe.LiveControls",
+                 "-e", "action", "stop", capture_output=True, timeout=20)
+    assert b"OK (1 test)" in result.stdout and b"FAILURES" not in result.stdout, result.stdout.decode(errors="replace")
     recording_active = False
     time.sleep(3)
+    adb("shell", "input", "swipe", "700", "800", "700", "1800", "300")
+    adb("shell", "input", "swipe", "700", "800", "700", "1800", "300")
     screen("stopped")
     data = json.loads(adb("exec-out", "run-as", PACKAGE, "cat", "files/live_session.json", capture_output=True).stdout)
     assert data["failure"] is None, data
@@ -106,6 +127,14 @@ def main():
     assert data["output_device_type"] != 0, "No playback route observed"
     if args.expect_output_type is not None:
         assert data["output_device_type"] == args.expect_output_type, data
+    if args.switch_output or args.output_label:
+        final = args.switch_output[-1] if args.switch_output else args.output_label
+        if final == "系统默认":
+            assert data["preferred_output_device_id"] == 0, data
+        else:
+            assert data["preferred_output_device_id"] == data["output_device_id"] != 0, data
+        data["output_selection_before_start"] = args.output_label
+        data["live_output_switches"] = args.switch_output
     after = recordings()
     assert before <= after and after - before == set(data["recordings"]), "Unexpected recording files created or removed"
     expected = {"off": 0, "on": 1, "toggle": 2}[args.record]
