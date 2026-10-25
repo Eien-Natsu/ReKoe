@@ -1,20 +1,20 @@
 {
   "product": "ReKoe",
-  "version": "0.6.0",
-  "version_code": 6,
-  "date": "2026-10-21",
+  "version": "0.7.0",
+  "version_code": 7,
+  "date": "2026-10-25",
   "application_id": "org.eien.rekoe",
   "minimum_android_api": 28,
   "abi": "arm64-v8a",
   "signing": "debug",
   "signing_certificate_sha256": "a05662c59fe8ec162190c587521f20f81af859c177cac9fd907c3e6a99982747",
-  "same_signer_as_v0_5_0": true,
+  "same_signer_as_v0_6_0": true,
   "bundled_target_voices": 0,
   "input_filter": "silero-vad-6.2.0",
   "assets": {
-    "rekoe-0.6.0-arm64.apk": {
-      "bytes": 134007452,
-      "sha256": "4ee0bf142fe175ba98297a08ea3d3bc2bf2a21373560bcfe5154eaebb8128377"
+    "rekoe-0.7.0-arm64.apk": {
+      "bytes": 134056728,
+      "sha256": "7fe8a6c159961bf18a1fe8001f62ad2cc484d039b8f4c776d37bdf8886ee8bea"
     },
     "rekoe-shared-models-v1.tar.gz": {
       "bytes": 101604981,
@@ -24,21 +24,29 @@
   "validation": {
     "voice_pack_unit_tests": 14,
     "voice_recording_unit_tests": 7,
-    "python_unit_tests": 44,
+    "input_routing_unit_tests": 2,
+    "output_router_unit_tests": 14,
+    "bluetooth_audio_unit_tests": 4,
+    "python_unit_tests": 48,
     "apk_asset_whitelist_verified": true,
     "apk_signature_verified": true,
-    "current_release_device_retested": true,
-    "device_model": "MI 8",
-    "device_android_api": 29,
-    "upgrade_install_verified": true,
-    "speaker_output_route_verified": true,
-    "default_recording_off_verified": true,
-    "no_wav_created_when_recording_disabled": true,
-    "full_session_recording_verified": true,
-    "recording_toggle_without_stopping_verified": true,
-    "recording_toggle_saved_segments": 2,
-    "automated_device_test_media_volume": 0,
-    "physical_headphone_hotplug_tested": false,
-    "scope": "Final APK upgrade on MI 8 (API 29), continuous speaker output at zero media volume, recording off/on/toggle scenarios, recording file counts, segment WAV validation and stop/save lifecycle."
+    "apk_alignment_verified": true,
+    "apk_version_verified": true,
+    "current_release_device_retested": false,
+    "upgrade_install_verified": false,
+    "prior_device_validation": {
+      "date": "2026-10-23",
+      "source_commit": "529aaad",
+      "device_model": "MI 8",
+      "device_android_api": 29,
+      "headset_microphone_and_call_output_verified": true,
+      "phone_microphone_and_bluetooth_media_output_verified": true,
+      "live_output_switching_verified": true,
+      "automatic_disconnect_recovery_verified": true,
+      "playback_progress_verified": true,
+      "dual_bluetooth_cooperation_succeeded": false,
+      "native_media_start_failure": "CALL_IN_PROGRESS / A2DP_CTRL_ACK_INCALL_FAILURE"
+    },
+    "scope": "Version 0.7.0 build, unit tests, APK signature, version, alignment and asset validation. No ADB device was connected during release packaging; device results refer to the October 23 routing implementation."
   }
 }
