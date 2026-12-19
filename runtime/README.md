@@ -2,14 +2,12 @@
 
 ## 上游代码
 
-版本和补丁依据见 [upstream.lock.json](upstream.lock.json)：
+常规音色包训练和导出使用 MeanVC2，版本和补丁记录见 [upstream.lock.json](upstream.lock.json)。
 
 ```bash
 git clone https://github.com/ASLP-lab/MeanVC2.git third_party/MeanVC2
 git -C third_party/MeanVC2 checkout 0d39c8ae416a37edb9884db67334e4b9d0c3e308
 git -C third_party/MeanVC2 apply ../../runtime/patches/meanvc2-runtime-training.patch
-git clone https://github.com/ASLP-lab/MeanVC.git third_party/MeanVC
-git -C third_party/MeanVC checkout fe5286ae205a26ad4eba64395513130bd5974b46
 ```
 
 ## 环境与权重
@@ -30,3 +28,5 @@ git -C third_party/MeanVC checkout fe5286ae205a26ad4eba64395513130bd5974b46
 ```bash
 .venv/bin/python -m unittest discover -s runtime -p 'test_*.py' -v
 ```
+
+如需重新导出通用声码器 `vocos.onnx`，或运行 [微调对比评估](../trainer/eval_finetune.py)，再按 [版本记录](upstream.lock.json)准备 `third_party/MeanVC/`。
