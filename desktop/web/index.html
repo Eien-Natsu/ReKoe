@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ReKoe · 桌面变声</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <main>
+    <header>
+      <p class="brand">ReKoe</p>
+      <h1>桌面变声</h1>
+    </header>
+    <form id="converter">
+      <section class="controls" aria-label="变声设置">
+        <div class="field">
+          <label for="file">音频文件</label>
+          <input id="file" type="file" accept="audio/*,.webm,.m4a,.wav,.flac">
+        </div>
+        <div class="field">
+          <label for="voice">目标音色</label>
+          <select id="voice" disabled></select>
+        </div>
+        <div class="field">
+          <label for="channel">输入声道</label>
+          <select id="channel">
+            <option value="0">单声道 / 左声道</option>
+            <option value="1">右声道</option>
+          </select>
+        </div>
+        <div class="field" id="microphone-field" hidden>
+          <label for="microphone">录音设备</label>
+          <select id="microphone">
+            <option value="">系统默认麦克风</option>
+          </select>
+        </div>
+        <label class="check"><input id="gate" type="checkbox" disabled> 启用语音门控</label>
+      </section>
+      <div class="actions">
+        <button id="record" type="button" disabled>录制麦克风</button>
+        <button id="convert" type="submit" disabled>开始变声</button>
+      </div>
+      <audio id="recording" controls hidden></audio>
+      <p id="status" role="status">正在读取音色列表…</p>
+    </form>
+    <section id="results" aria-label="试听结果" hidden></section>
+    <template id="track">
+      <article class="track">
+        <div class="track-header"><h2></h2><span class="timing"></span></div>
+        <audio controls preload="metadata"></audio>
+        <a class="download">下载 WAV</a>
+      </article>
+    </template>
+  </main>
+</body>
+</html>

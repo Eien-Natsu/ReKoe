@@ -20,6 +20,7 @@ ReKoe 是一个支持自定义音色包的 Android 端侧变声应用。
 | 目录 | 内容 |
 | --- | --- |
 | [mobile/](mobile/README.md) | Android 应用构建与测试 |
+| [desktop/](desktop/README.md) | 电脑端浏览器录音与变声试听 |
 | [trainer/](trainer/README.md) | 从音频素材生成音色包 |
 | [runtime/](runtime/README.md) | 上游环境准备与适配测试 |
 | [tools/](tools/README.md) | 自录音回放与开发工具 |

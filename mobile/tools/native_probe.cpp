@@ -15,7 +15,7 @@ template<typename T> std::vector<T> Read(const char* path) {
 }
 int main(int argc, char** argv) {
   try {
-    if (argc < 5) throw std::runtime_error("native_probe voice_directory input noise_file output_f32 [shared_directory] [--block N] [--input-model FILE] [--float]");
+    if (argc < 5) throw std::runtime_error("native_probe voice_directory input noise_file_or_- output_f32 [shared_directory] [--block N] [--input-model FILE] [--float]");
     std::string shared = argv[1], model;
     int block = 2560; bool floats = false;
     for (int i = 5; i < argc; ++i) {
@@ -32,7 +32,7 @@ int main(int argc, char** argv) {
     std::vector<float> pcm;
     if (floats) pcm = Read<float>(argv[2]);
     else for (int16_t sample : Read<int16_t>(argv[2])) pcm.push_back(sample / 32768.f);
-    engine.SetTestNoise(Read<float>(argv[3]));
+    if (std::string(argv[3]) != "-") engine.SetTestNoise(Read<float>(argv[3]));
     std::vector<float> converted;
     auto begin = std::chrono::steady_clock::now();
     for (size_t pos = 0; pos < pcm.size(); pos += block) {

@@ -17,18 +17,27 @@ def sha(path):
         return hashlib.file_digest(source, "sha256").hexdigest()
 
 
-def load_audio(path, channel=None):
+def load_audio(path, channel=None, *, max_seconds=None):
     path = Path(path)
     if not path.is_file():
         raise FileNotFoundError(path)
     try:
-        wave, rate = sf.read(path, dtype="float32", always_2d=True)
+        with sf.SoundFile(path) as source:
+            rate = source.samplerate
+            if max_seconds is not None and source.frames > max_seconds * rate:
+                raise ValueError(f"Audio exceeds {max_seconds} seconds")
+            frames = -1 if max_seconds is None else int(max_seconds * rate) + 1
+            wave = source.read(frames, dtype="float32", always_2d=True)
     except RuntimeError:
         from imageio_ffmpeg import get_ffmpeg_exe
+        duration = [] if max_seconds is None else ["-t", str(max_seconds + .1)]
         decoded = subprocess.run([get_ffmpeg_exe(), "-nostdin", "-v", "error", "-protocol_whitelist", "file,pipe",
-                                  "-i", str(path), "-map", "0:a:0", "-vn", "-c:a", "pcm_f32le", "-f", "wav", "pipe:1"],
+                                  "-i", str(path), "-map", "0:a:0", "-vn", *duration,
+                                  "-c:a", "pcm_f32le", "-f", "wav", "pipe:1"],
                                  check=True, capture_output=True, timeout=120)
         wave, rate = sf.read(io.BytesIO(decoded.stdout), dtype="float32", always_2d=True)
+    if max_seconds is not None and len(wave) > max_seconds * rate:
+        raise ValueError(f"Audio exceeds {max_seconds} seconds")
     if not len(wave) or not np.isfinite(wave).all():
         raise ValueError("Audio must be nonempty and finite")
     channels = wave.shape[1]
