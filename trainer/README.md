@@ -4,7 +4,18 @@
 
 ## 准备
 
-按 [训练环境说明](../runtime/README.md)准备 CUDA 环境、上游代码、预训练权重和通用 Android 模型。
+### 安装训练依赖
+
+训练环境使用 Linux x86-64、Python 3.11 和支持 CUDA 12.8 的 NVIDIA 驱动。在仓库根目录创建虚拟环境，安装 CUDA 版 PyTorch、MeanVC2 训练依赖和 ONNX 导出依赖。[PyTorch 发布版本](https://pytorch.org/get-started/previous-versions/#v280)
+
+```bash
+python3.11 -m venv .venv-trainer
+.venv-trainer/bin/python -m pip install -r trainer/requirements.txt
+```
+
+### 准备源码、模型和录音
+
+按说明准备 MeanVC2 源码、预训练权重和 Android 通用模型。[模型准备步骤](../runtime/README.md)
 准备 3–30 分钟干净的单人语音，将音频文件放入同一个输入目录。
 
 ## 运行
@@ -12,25 +23,24 @@
 在仓库根目录执行，每次训练使用新的工作目录：
 
 ```bash
-.venv/bin/python -m pip install -r trainer/requirements.txt
-.venv/bin/python trainer/pipeline.py --check
-.venv/bin/python trainer/pipeline.py \
+.venv-trainer/bin/python trainer/pipeline.py --check
+.venv-trainer/bin/python trainer/pipeline.py \
   --input /private/target-audio --name '我的音色' \
   --work trainer/runtime/my-voice
 ```
 
 完成后导入 `trainer/runtime/my-voice/result.voicepack.zip`。
 
-对已完成训练的工作目录重新导出：
+如果训练已经完成，工作目录里也还没有 `pack/`，可以接着导出。
 
 ```bash
-.venv/bin/python trainer/pipeline.py --work trainer/runtime/my-voice --export-only
+.venv-trainer/bin/python trainer/pipeline.py --work trainer/runtime/my-voice --export-only
 ```
 
-已有模型的导出方法见 [音色包生成](../docs/voice-packs.md)。
+工作目录中已有 `pack/` 时，可以用选出的权重和注册数据在新目录中再次导出。[导出现有训练结果](../docs/voice-packs.md#导出现有训练结果)
 
 ## 测试
 
 ```bash
-.venv/bin/python -m unittest discover -s trainer -p 'test_*.py' -v
+.venv-trainer/bin/python -m unittest discover -s trainer -p 'test_*.py' -v
 ```

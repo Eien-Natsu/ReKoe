@@ -22,27 +22,34 @@ python3 mobile/tools/build.py --java-home /path/to/jdk --test
 
 ## 测试
 
+### 设备测试
+
 设备测试使用专用测试安装，并准备两个兼容音色包。
-音色包测试会导入并删除给定的测试音色；`--expect-empty` 用于全新安装。
+音色包测试会导入并删除给定的测试音色。全新安装时使用 `--expect-empty`。
+Python 测试工具需要 NumPy 和 SoundFile，可安装到已有虚拟环境，也可按下例创建测试环境。
 
 ```bash
+python3.11 -m venv .venv-android-test
+.venv-android-test/bin/python -m pip install numpy soundfile
 python3 tools/check_repository.py --assets --apk mobile/app/build/outputs/apk/debug/app-debug.apk
-.venv/bin/python -m unittest discover -s mobile/tools -p 'test_*.py'
-.venv/bin/python mobile/tools/device.py --serial DEVICE_SERIAL --install --launch
-.venv/bin/python mobile/tools/voicepack_smoke.py --serial DEVICE_SERIAL \
+.venv-android-test/bin/python -m unittest discover -s mobile/tools -p 'test_*.py'
+.venv-android-test/bin/python mobile/tools/device.py --serial DEVICE_SERIAL --install --launch
+.venv-android-test/bin/python mobile/tools/voicepack_smoke.py --serial DEVICE_SERIAL \
   --pack /private/voice-a.zip --second-pack /private/voice-b.zip --expect-empty
-.venv/bin/python mobile/tools/live_smoke.py --serial DEVICE_SERIAL --java-home /path/to/jdk
-.venv/bin/python mobile/tools/profile_resources.py --serial DEVICE_SERIAL --live-seconds 600
+.venv-android-test/bin/python mobile/tools/live_smoke.py --serial DEVICE_SERIAL --java-home /path/to/jdk
+.venv-android-test/bin/python mobile/tools/profile_resources.py --serial DEVICE_SERIAL --live-seconds 600
 ```
 
-输入门控与完整变声链路的原生数值对照：
+### 模型数值对照
+
+输入门控和波形对照使用 Python 参考模型，运行前需准备 `.venv-trainer`。[安装训练依赖](../trainer/README.md#安装训练依赖)
 
 ```bash
-.venv/bin/python mobile/tools/verify_input_gate.py \
+.venv-trainer/bin/python mobile/tools/verify_input_gate.py \
   --manifest /private/replay/manifest.json --voice-dir /private/voice
 ```
 
-波形对照测试的准备步骤见 `capture_reference.py --help`，
+波形对照测试的准备步骤见 `.venv-trainer/bin/python mobile/tools/capture_reference.py --help`。
 电脑端运行 `verify_native.py`，真机运行 `device.py --probe --voice-id ID`。
 
 测试产物位于 `mobile/traces/`。

@@ -4,10 +4,10 @@
 
 ## 导出现有训练结果
 
-准备训练选出的权重及对应的注册 embedding：
+安装训练依赖，检出并修补 MeanVC2 源码，再下载 Android 通用模型。导出时使用训练选出的权重及对应的注册 embedding。[安装训练依赖](../trainer/README.md#安装训练依赖) · [源码和通用模型准备](../runtime/README.md)
 
 ```bash
-.venv/bin/python mobile/tools/export_voicepack.py \
+.venv-trainer/bin/python mobile/tools/export_voicepack.py \
   --checkpoint /private/training/selected.safetensors \
   --registration /private/registration.npy --step 1000 \
   --name '我的音色' --work mobile/traces/custom-export
