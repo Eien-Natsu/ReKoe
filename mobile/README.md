@@ -2,13 +2,11 @@
 
 ## 构建
 
-需要 Linux/WSL、Python 3.11+、JDK 17+、curl 和 GitHub CLI：
+需要 Linux/WSL、Python 3.11+、JDK 17+ 和 curl。先按模型准备文档下载构建所需的模型。[通用模型](../docs/model-setup.md#通用模型) · [输入检测模型](../docs/model-setup.md#输入检测模型)
+
+模型准备完成后，在仓库根目录校验打包资产并构建。
 
 ```bash
-gh release download v0.7.0 --repo Eien-Natsu/ReKoe \
-  --pattern 'rekoe-shared-models-v1.tar.gz' --dir mobile/releases
-tar -xzf mobile/releases/rekoe-shared-models-v1.tar.gz
-python3 mobile/tools/prepare_input_model.py
 python3 tools/check_repository.py --assets
 python3 mobile/tools/bootstrap.py --java-home /path/to/jdk
 python3 mobile/tools/build.py --java-home /path/to/jdk --test

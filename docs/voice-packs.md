@@ -4,7 +4,7 @@
 
 ## 导出现有训练结果
 
-安装训练依赖，检出并修补 MeanVC2 源码，再下载 Android 通用模型。导出时使用训练选出的权重及对应的注册 embedding。[安装训练依赖](../trainer/README.md#安装训练依赖) · [源码和通用模型准备](../runtime/README.md)
+安装训练依赖，检出并修补 MeanVC2 源码，再下载通用模型。导出时使用训练选出的权重及对应的注册 embedding。[安装训练依赖](../trainer/README.md#安装训练依赖) · [准备 MeanVC2 源码](../trainer/README.md#准备-meanvc2-源码) · [通用模型](model-setup.md#通用模型)
 
 在仓库根目录运行以下命令。
 
