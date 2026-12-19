@@ -42,14 +42,14 @@ python3 tools/check_repository.py --assets --apk mobile/app/build/outputs/apk/de
 
 ### 模型数值对照
 
-输入门控和波形对照使用 Python 参考模型，运行前需准备 `.venv-trainer`。[安装训练依赖](../trainer/README.md#安装训练依赖)
+输入门控和波形对照使用训练器环境中的 Python 参考模型。[安装训练依赖](../trainer/README.md#安装训练依赖)
 
 ```bash
-.venv-trainer/bin/python mobile/tools/verify_input_gate.py \
+uv run --project trainer --locked python mobile/tools/verify_input_gate.py \
   --manifest /private/replay/manifest.json --voice-dir /private/voice
 ```
 
-波形对照测试的准备步骤见 `.venv-trainer/bin/python mobile/tools/capture_reference.py --help`。
+波形对照测试的准备步骤见 `uv run --project trainer --locked python mobile/tools/capture_reference.py --help`。
 电脑端运行 `verify_native.py`，真机运行 `device.py --probe --voice-id ID`。
 
 测试产物位于 `mobile/traces/`。

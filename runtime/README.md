@@ -30,7 +30,7 @@ ln -s ../../../../models/fastu2pp_160ms.pt third_party/MeanVC2/preprocess/ckpts/
 提取目标音色时，训练器读取 `models/wavlm_large_cfg.pt`。首次准备权重时，在仓库根目录运行以下命令，从项目校正过的 WavLM 配置生成该文件。[配置记录](wavlm_large_config.json)
 
 ```bash
-.venv-trainer/bin/python - <<'PY'
+uv run --project trainer --locked python - <<'PY'
 import json
 from pathlib import Path
 
@@ -50,5 +50,5 @@ PY
 ## 适配测试
 
 ```bash
-.venv-trainer/bin/python -m unittest discover -s runtime -p 'test_*.py' -v
+uv run --project trainer --locked python -m unittest discover -s runtime -p 'test_*.py' -v
 ```
