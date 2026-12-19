@@ -2,16 +2,13 @@
 
 ## 构建
 
-需要 x86-64 Linux（包括 WSL2）、Python 3.11 或更新版本、JDK 17 或更新版本，以及 curl。先下载并解包通用模型。[通用模型](../docs/model-setup.md#通用模型)
+按部署指南准备构建工具和通用模型。开发时可传入 `--test`，在构建前运行 Android 单元测试。[从源码构建](../docs/android-deployment.md#从源码构建并安装)
 
-在仓库根目录运行以下命令，把 `/path/to/jdk` 换成 JDK 的安装目录。第一条命令下载构建工具，第二条命令准备输入检测模型、运行单元测试并生成 APK。
+将 `/path/to/jdk` 换成 JDK 的安装目录，在仓库根目录运行。
 
 ```bash
-python3 mobile/tools/bootstrap.py --java-home /path/to/jdk
 python3 mobile/tools/build.py --java-home /path/to/jdk --test
 ```
-
-构建完成后，可将 `mobile/app/build/outputs/apk/debug/app-debug.apk` 安装到 Android 9 或更新版本的 arm64 手机。首次打开应用时，请准备好要导入的 `.voicepack.zip`。[制作音色包](../trainer/README.md)
 
 ## 测试
 

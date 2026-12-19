@@ -1,6 +1,12 @@
 # 模型准备
 
-本页命令均在 ReKoe 仓库根目录运行。
+## 前置依赖
+
+- ReKoe 仓库和网络连接。
+- 解包通用模型需要 `tar`。命令行下载需要 `gh`，手动校验需要 `sha256sum`。
+- 准备输入检测模型需要 Python 3.11 或更新版本。
+
+在 ReKoe 仓库根目录执行本页命令，按用途选择需要准备的模型。
 
 | 用途 | 需要准备的模型 |
 | --- | --- |
@@ -11,14 +17,22 @@
 
 ## 通用模型
 
-下载 `rekoe-shared-models-v1.tar.gz`，放到 `mobile/releases/`。已经安装 GitHub CLI 的读者也可以用下面的命令下载。[ReKoe v0.7.0 发布页](https://github.com/Eien-Natsu/ReKoe/releases/tag/v0.7.0)
-
 ```bash
 gh release download v0.7.0 --repo Eien-Natsu/ReKoe \
-  --pattern 'rekoe-shared-models-v1.tar.gz' --dir mobile/releases
+  --pattern 'rekoe-shared-models-v1.tar.gz' --dir mobile/releases --skip-existing
 ```
 
-运行 `sha256sum mobile/releases/rekoe-shared-models-v1.tar.gz`，确认结果与发布记录中该文件的 `sha256` 一致，再解包。[发布记录](../mobile/release.json)
+也可以从发布页下载 `rekoe-shared-models-v1.tar.gz`，保存到 `mobile/releases/`。[ReKoe v0.7.0 发布页](https://github.com/Eien-Natsu/ReKoe/releases/tag/v0.7.0)
+
+解包前可运行以下命令校验下载文件。
+
+```bash
+sha256sum mobile/releases/rekoe-shared-models-v1.tar.gz
+```
+
+将输出与发布记录里该附件的 `sha256` 比对。[发布记录](../mobile/release.json)
+
+解包通用模型。
 
 ```bash
 tar -xzf mobile/releases/rekoe-shared-models-v1.tar.gz
@@ -28,15 +42,17 @@ tar -xzf mobile/releases/rekoe-shared-models-v1.tar.gz
 
 ## 输入检测模型
 
-桌面试听需要启用语音门控时，用 Python 3.11 或更新版本运行以下命令下载所需的模型。
-
 ```bash
 python3 mobile/tools/prepare_input_model.py
 ```
 
 ## MeanVC2 预训练权重
 
-在仓库根目录创建 `models/`，将下面的文件以原文件名保存到该目录。
+```bash
+mkdir -p models
+```
+
+将下面的文件以原文件名保存到 `models/`。
 
 - [fastu2pp_160ms.pt](https://huggingface.co/ASLP-lab/MeanVC2/resolve/main/fastu2pp_160ms.pt)
 - [meanvc2_120ms_40ms.safetensors](https://huggingface.co/ASLP-lab/MeanVC2/resolve/main/meanvc2_120ms_40ms.safetensors)

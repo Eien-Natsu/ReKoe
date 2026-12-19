@@ -1,64 +1,45 @@
 # 本地训练器
 
-从目标说话人的音频生成应用可导入的音色包。
+## 前置依赖
 
-## 准备
+- x86-64 Linux（Windows 可用 WSL2）、Git 和 `uv`。
+- NVIDIA GPU，以及支持 CUDA 12.8 的 NVIDIA 驱动。
+- 同一说话人的清晰录音，总长最多 30 分钟，至少包含 3 分钟可用语音。支持 WAV、MP3、FLAC、M4A、OGG、Opus 和 AAC。
+- 训练工作目录所在的磁盘至少有 8 GiB 可用空间。
 
-### 安装训练依赖
+## 安装训练依赖
 
-训练需要 x86-64 Linux 或 Windows 上的 x86-64 WSL2，以及可用的 NVIDIA GPU 和支持 CUDA 12.8 的驱动。使用 WSL2 时，在 WSL2 终端中执行本页命令。
-
-安装 `uv` 后，在 ReKoe 仓库根目录运行以下命令，准备训练所需的 Python 和依赖。[uv 安装说明](https://docs.astral.sh/uv/getting-started/installation/)
+在 ReKoe 仓库根目录执行本页命令。使用 WSL2 时，在 WSL2 终端中执行。
 
 ```bash
 uv sync --project trainer --locked
 ```
 
-### 准备 MeanVC2 源码
-
-首次部署时，在 ReKoe 仓库根目录运行以下命令，准备训练所需的 MeanVC2 源码。
+## 准备 MeanVC2 源码
 
 ```bash
-git clone https://github.com/ASLP-lab/MeanVC2.git third_party/MeanVC2
-git -C third_party/MeanVC2 checkout 0d39c8ae416a37edb9884db67334e4b9d0c3e308
-git -C third_party/MeanVC2 apply ../../runtime/patches/meanvc2-runtime-training.patch
+uv run --project trainer --locked python -m trainer.prepare source
 ```
 
-### 准备训练和导出所需的模型
+## 准备训练和导出所需的模型
 
 先按说明下载训练权重和通用模型。[MeanVC2 预训练权重](../docs/model-setup.md#meanvc2-预训练权重) · [通用模型](../docs/model-setup.md#通用模型)
 
-下载完成后，在仓库根目录运行以下命令，完成训练模型的配置。
+下载完成后运行以下命令。
 
 ```bash
-mkdir -p third_party/MeanVC2/preprocess/ckpts
-test -f third_party/MeanVC2/preprocess/ckpts/fastu2pp_160ms.pt || \
-  ln -s ../../../../models/fastu2pp_160ms.pt third_party/MeanVC2/preprocess/ckpts/fastu2pp_160ms.pt
-
-uv run --project trainer --locked python - <<'PY'
-import json
-from pathlib import Path
-
-import torch
-
-config = json.loads(Path("runtime/wavlm_large_config.json").read_text())
-torch.save(config, "models/wavlm_large_cfg.pt")
-PY
+uv run --project trainer --locked python -m trainer.prepare models
 ```
 
-### 准备录音
+## 训练并导出音色包
 
-将同一位说话人的清晰录音放进同一个目录。录音总长最多 30 分钟，其中至少需要 3 分钟可用语音，准备时要给停顿和静音留出余量。支持 WAV、MP3、FLAC、M4A、OGG、Opus 和 AAC。
-
-## 运行
-
-在仓库根目录先运行 `--check` 检查训练环境和模型。
+将录音放在同一个目录里。可先运行以下命令检查训练环境和模型。
 
 ```bash
 uv run --project trainer --locked python trainer/pipeline.py --check
 ```
 
-检查通过后开始训练。把 `--input` 换成录音目录，`--name` 换成应用中显示的音色名。`--work` 指定训练和导出的保存位置，每次训练使用一个尚不存在的目录，所在磁盘至少留出 8 GiB 空间。
+替换示例中的录音目录、音色名和工作目录，运行训练命令。
 
 ```bash
 uv run --project trainer --locked python trainer/pipeline.py \
@@ -66,14 +47,6 @@ uv run --project trainer --locked python trainer/pipeline.py \
   --work trainer/runtime/my-voice
 ```
 
-训练和导出成功后，在工作目录中找到 `result.voicepack.zip`。在 Android 应用里选择「导入音色包」，也可以拿它在电脑上试听。[桌面试听](../desktop/README.md)
+`--work` 使用尚不存在的目录。完成后，从该目录取出 `result.voicepack.zip`。[导入 Android 应用](../docs/android-deployment.md#导入音色包) · [桌面试听](../desktop/README.md)
 
 已有训练结果时，可以接着导出或重新打包。[导出现有训练结果](../docs/voice-packs.md#导出现有训练结果)
-
-## 测试
-
-安装训练依赖后，在仓库根目录运行单元测试。
-
-```bash
-uv run --project trainer --locked python -m unittest discover -s trainer -p 'test_*.py' -v
-```
