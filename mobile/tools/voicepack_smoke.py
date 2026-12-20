@@ -152,7 +152,8 @@ def main():
                     out.writestr(name, value)
                 out.writestr("manifest.json", json.dumps(spec))
             phone.push(target)
-    phone.push(args.pack, "rekoe-test-a.zip")
+    pack_filename = "rekoe-test-a.rekoevoice"
+    phone.push(args.pack, pack_filename)
     report = {}
     phone.launch()
     print("App initialized", flush=True)
@@ -162,9 +163,9 @@ def main():
         phone.empty()
         report["empty_start_and_failed_first_import"] = True
         print("Empty state and failed first import passed", flush=True)
-    phone.open_pack("rekoe-test-a.zip")
+    phone.open_pack(pack_filename)
     assert phone.selected(manifest["name"])
-    phone.open_pack("rekoe-test-a.zip")
+    phone.open_pack(pack_filename)
     assert phone.selected(manifest["name"])
     report["import_and_idempotent_reimport"] = True
     print("Import and reimport passed", flush=True)
@@ -184,8 +185,9 @@ def main():
         with zipfile.ZipFile(args.second_pack) as archive:
             second = json.loads(archive.read("manifest.json"))
         assert manifest["id"] != second["id"] and manifest["name"] != second["name"]
-        phone.push(args.second_pack, "rekoe-test-b.zip")
-        phone.open_pack("rekoe-test-b.zip")
+        legacy_filename = "rekoe-test-b.voicepack.zip"
+        phone.push(args.second_pack, legacy_filename)
+        phone.open_pack(legacy_filename)
         assert phone.selected(second["name"])
         phone.check_installed(second)
         phone.switch(manifest["name"]); phone.switch(second["name"])
@@ -196,7 +198,7 @@ def main():
     phone.remove(); phone.empty()
     phone.adb("shell", "am", "force-stop", PACKAGE); phone.launch(); phone.empty()
     report["remove_last_voice_and_restart_empty"] = True
-    phone.open_pack("rekoe-test-a.zip")
+    phone.open_pack(pack_filename)
     assert phone.selected(manifest["name"])
     report["reimport_after_empty"] = True
     names = phone.adb("shell", "run-as", PACKAGE, "ls", "-A", "files/voices").stdout.decode().split()

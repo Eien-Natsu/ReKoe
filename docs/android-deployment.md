@@ -3,7 +3,7 @@
 ## 前置依赖
 
 - Android 9 或更新版本的 arm64 手机。
-- 用于变声的兼容 `.voicepack.zip`。[制作音色包](../trainer/README.md)
+- 用于变声的 `.rekoevoice` 或已有的 `.voicepack.zip` 音色包。[制作音色包](../trainer/README.md)
 - 从源码构建时，还需要 ReKoe 仓库、x86-64 Linux（Windows 可用 WSL2）、Python 3.11 或更新版本、JDK 17 或更新版本，以及 `curl`。
 
 ## 安装发布版
@@ -23,4 +23,4 @@ python3 mobile/tools/build.py --java-home /path/to/jdk
 
 ## 导入音色包
 
-将 `.voicepack.zip` 复制到手机。打开 ReKoe，点击「导入音色包」并选择该文件。导入后点击「开始变声」，按系统提示允许使用麦克风。
+将音色包复制到手机。打开 ReKoe，点击「导入音色包」并选择 `.rekoevoice` 或 `.voicepack.zip` 文件。导入后点击「开始变声」，按系统提示允许使用麦克风。

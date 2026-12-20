@@ -104,7 +104,7 @@ def create_app(converter, voices=()):
     @app.post("/api/voice-packs")
     async def import_voice(request: Request):
         if request.headers.get("content-type") != "application/zip":
-            raise HTTPException(415, "请选择 .voicepack.zip 音色包。")
+            raise HTTPException(415, "请选择 .rekoevoice 或 .voicepack.zip 音色包。")
         if importing.locked():
             raise HTTPException(503, "正在导入另一个音色包，请稍后重试。")
         async with importing:

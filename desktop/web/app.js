@@ -213,6 +213,6 @@ fetch("/api/options").then(async response => {
   gateAvailable = options.gate;
   configured = true;
   maxSeconds = options.max_seconds;
-  announce(options.voices.length ? "选择音色后录音或上传音频。" : "请先导入 .voicepack.zip 音色包。");
+  announce(options.voices.length ? "选择音色后录音或上传音频。" : "请先导入音色包。");
   refresh();
 }).catch(error => announce(error.message, true));

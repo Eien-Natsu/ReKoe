@@ -31,4 +31,4 @@ uv run --project trainer --locked python mobile/tools/export_voicepack.py \
 
 `--checkpoint` 和 `--registration` 使用同一次训练的文件。`--step` 对应 `training/training.json` 中的 `best_step`，`--work` 使用尚不存在的目录。
 
-两种方式都会将 `result.voicepack.zip` 保存到 `--work` 指定的目录。[导入 Android 应用](android-deployment.md#导入音色包) · [桌面试听](../desktop/README.md)
+两种方式都会在 `--work` 目录中生成以音色命名的 `.rekoevoice` 文件，例如 `我的音色.rekoevoice`。导出时会替换文件名中的路径分隔符等不兼容字符，并在 `result.json` 的 `filename` 字段中记录实际文件名。[导入 Android 应用](android-deployment.md#导入音色包) · [桌面试听](../desktop/README.md)

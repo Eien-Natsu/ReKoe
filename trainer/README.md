@@ -47,6 +47,6 @@ uv run --project trainer --locked python trainer/pipeline.py \
   --work trainer/runtime/my-voice
 ```
 
-`--work` 使用尚不存在的目录。完成后，从该目录取出 `result.voicepack.zip`。[导入 Android 应用](../docs/android-deployment.md#导入音色包) · [桌面试听](../desktop/README.md)
+`--work` 使用尚不存在的目录。训练完成后，该目录会生成以音色命名的文件，例如 `我的音色.rekoevoice`。[导入 Android 应用](../docs/android-deployment.md#导入音色包) · [桌面试听](../desktop/README.md)
 
 已有训练结果时，可以接着导出或重新打包。[导出现有训练结果](../docs/voice-packs.md#导出现有训练结果)

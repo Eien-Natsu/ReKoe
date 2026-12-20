@@ -44,6 +44,16 @@ class LocalTrainingTests(unittest.TestCase):
                 pipeline.initialize(self.work, self.source, name)
         self.assertFalse(self.work.exists())
 
+    def test_voice_pack_filename_is_portable(self):
+        for display_name, filename in [
+            (" 我的音色 ", "我的音色.rekoevoice"),
+            ('../秋\\冬:晴<>"|?*', "_秋_冬_晴______.rekoevoice"),
+            ("NUL.v2", "_NUL.v2.rekoevoice"),
+            ("...", "voice.rekoevoice"),
+        ]:
+            with self.subTest(display_name=display_name):
+                self.assertEqual(pipeline.voice_pack_filename(display_name), filename)
+
     def test_missing_or_empty_input_does_not_create_output(self):
         for source in [self.root / "missing", self.source / "voice.WAV"]:
             with self.assertRaises(ValueError):
@@ -64,7 +74,8 @@ class LocalTrainingTests(unittest.TestCase):
         environment = dict(os.environ)
         environment.pop("PYTHONPATH", None)
         for script in ["trainer/pipeline.py", "trainer/train_corrected.py",
-                       "trainer/extract_xvector_runtime.py", "mobile/tools/capture_reference.py"]:
+                       "trainer/extract_xvector_runtime.py", "mobile/tools/capture_reference.py",
+                       "mobile/tools/export_voicepack.py"]:
             with self.subTest(script=script):
                 result = subprocess.run([sys.executable, str(pipeline.ROOT / script), "--help"],
                                         cwd=self.root, env=environment, capture_output=True,
@@ -157,15 +168,20 @@ class LocalTrainingTests(unittest.TestCase):
                 patch.object(torch.onnx, "export", side_effect=lambda *a, **k: Path(a[2]).write_bytes(b"test graph")), \
                 patch.object(onnx.checker, "check_model"), \
                 patch.object(onnxruntime, "InferenceSession", return_value=session):
-            pipeline.export(self.work, {"id": "test-job", "name": "Test"}, {"best_step": 200})
+            pipeline.export(self.work, {"id": "test-job", "name": "我的音色 / 版本一"}, {"best_step": 200})
 
         load_model.assert_called_once_with(
             str(self.root / "third_party/MeanVC2/src/config/config_120ms_40ms.json"), str(checkpoint), "cpu")
         model.gtm.assert_called_once()
         np.testing.assert_array_equal(model.gtm.call_args.args[0].numpy(), embedding)
-        with zipfile.ZipFile(self.work / "result.voicepack.zip") as archive:
+        output = self.work / "我的音色 _ 版本一.rekoevoice"
+        result = json.loads((self.work / "result.json").read_text())
+        self.assertEqual(result["filename"], output.name)
+        with zipfile.ZipFile(output) as archive:
             self.assertEqual(set(archive.namelist()), {"manifest.json", *pipeline.ASSETS})
             manifest = json.loads(archive.read("manifest.json"))
+            self.assertEqual(manifest["id"], "custom-test-job")
+            self.assertEqual(manifest["name"], "我的音色 / 版本一")
             self.assertEqual(manifest["provenance"]["checkpoint_sha256"], pipeline.sha(checkpoint))
             self.assertEqual(manifest["provenance"]["training_step"], 200)
             for name, expected in zip(["gtm_k.f32", "gtm_v.f32"], memory):

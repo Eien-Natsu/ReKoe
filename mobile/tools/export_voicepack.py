@@ -28,7 +28,6 @@ def main():
     shutil.copy2(args.checkpoint, work / "training/selected.safetensors")
     shutil.copy2(args.registration, work / "registration.npy")
     export(work, {"id": str(uuid.uuid4()), "name": args.name}, {"best_step": args.step})
-    print(work / "result.voicepack.zip")
 
 
 if __name__ == "__main__":

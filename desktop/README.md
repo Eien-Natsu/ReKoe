@@ -3,7 +3,7 @@
 ## 前置依赖
 
 - x86-64 Linux、`uv`、C++17 编译器和 `curl`。
-- 用于试听的兼容 `.voicepack.zip`。[制作音色包](../trainer/README.md)
+- 用于试听的 `.rekoevoice` 或已有的 `.voicepack.zip` 音色包。[制作音色包](../trainer/README.md)
 
 ## 启动
 
@@ -16,7 +16,7 @@ uv run --project desktop --locked python -m desktop.server
 
 ## 导入音色包并试听
 
-1. 打开 [桌面试听页面](http://127.0.0.1:8765)，点击「导入音色包」，选择 `.voicepack.zip`。
+1. 打开 [桌面试听页面](http://127.0.0.1:8765)，点击「导入音色包」，选择 `.rekoevoice` 或 `.voicepack.zip` 文件。
 2. 选择目标音色，录音或上传 0.5–60 秒的音频，点击「开始变声」。
 
 可以继续导入其他音色包。重启服务后，重新导入要使用的音色包。

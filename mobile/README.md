@@ -30,7 +30,7 @@ python3 tools/check_repository.py --assets --apk mobile/app/build/outputs/apk/de
 .venv-android-test/bin/python -m unittest discover -s mobile/tools -p 'test_*.py'
 .venv-android-test/bin/python mobile/tools/device.py --serial DEVICE_SERIAL --install --launch
 .venv-android-test/bin/python mobile/tools/voicepack_smoke.py --serial DEVICE_SERIAL \
-  --pack /private/voice-a.zip --second-pack /private/voice-b.zip --expect-empty
+  --pack /private/voice-a.rekoevoice --second-pack /private/voice-b.voicepack.zip --expect-empty
 .venv-android-test/bin/python mobile/tools/live_smoke.py --serial DEVICE_SERIAL --java-home /path/to/jdk
 .venv-android-test/bin/python mobile/tools/profile_resources.py --serial DEVICE_SERIAL --live-seconds 600
 ```

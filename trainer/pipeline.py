@@ -6,6 +6,7 @@ import hashlib
 import json
 import math
 import random
+import re
 import shutil
 import subprocess
 import sys
@@ -154,6 +155,15 @@ def features(work, data, protocol):
     write_json(data/"protocol.json",protocol)
 
 
+def voice_pack_filename(name):
+    replacements = str.maketrans({character: "_" for character in '<>:"/\\|?*'})
+    stem = name.strip().translate(replacements).strip(" .") or "voice"
+    device = stem.partition(".")[0].rstrip().upper()
+    if re.fullmatch(r"CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|(?:COM|LPT)[0-9¹²³]", device):
+        stem = f"_{stem}"
+    return f"{stem}.rekoevoice"
+
+
 def export(work, job, training):
     import numpy as np
     import onnx
@@ -161,6 +171,9 @@ def export(work, job, training):
     import torch
     from runtime.common import import_run_rt
     from runtime.export_onnx import DiTForONNX
+    output = work / voice_pack_filename(job["name"])
+    if output.exists() or output.is_symlink():
+        raise FileExistsError(f"Voice pack already exists: {output}")
     stage(work,"导出并校验音色包")
     torch.set_num_threads(1)
     torch.set_grad_enabled(False)
@@ -214,13 +227,15 @@ def export(work, job, training):
                               "training_step":training["best_step"],"selection":"Lowest held-out EMA loss; step zero included",
                               "upstream_commit":baseline["upstream_commit"],"gtm":"Recomputed with selected weights"}}
     write_json(target/"manifest.json",manifest)
-    output = work/"result.voicepack.zip"
-    with zipfile.ZipFile(output,"w",compression=zipfile.ZIP_DEFLATED,compresslevel=6) as archive:
+    temporary = target / "archive.tmp"
+    with zipfile.ZipFile(temporary,"w",compression=zipfile.ZIP_DEFLATED,compresslevel=6) as archive:
         for name in ["manifest.json",*ASSETS]:
             archive.write(target/name,name)
-    write_json(work/"result.json",{"sha256":sha(output),"bytes":output.stat().st_size,"manifest":manifest,
+    temporary.replace(output)
+    write_json(work/"result.json",{"filename":output.name,"sha256":sha(output),"bytes":output.stat().st_size,"manifest":manifest,
                                   "onnx_max_abs_error":max(max_errors),"selected_step":training["best_step"]})
     stage(work,"音色包已生成")
+    print(output, flush=True)
 
 
 def main():
