@@ -3,12 +3,12 @@
 ## 前置依赖
 
 - Android 9 或更新版本的 arm64 手机。
-- 用于变声的 `.rekoevoice` 或已有的 `.voicepack.zip` 音色包。[制作音色包](../trainer/README.md)
+- 从源码构建时，可导入 `.rekoevoice` 或已有的 `.voicepack.zip` 音色包。[制作音色包](../trainer/README.md)
 - 从源码构建时，还需要 ReKoe 仓库、x86-64 Linux（Windows 可用 WSL2）、Python 3.11 或更新版本、JDK 17 或更新版本，以及 `curl`。
 
 ## 安装发布版
 
-下载 `rekoe-0.7.0-arm64.apk`，在手机上打开并安装。[ReKoe v0.7.0 发布页](https://github.com/Eien-Natsu/ReKoe/releases/tag/v0.7.0)
+在手机上打开并安装 `rekoe-0.8.0-arm64.apk`。首次启动后，在「音色」中选择豊川祥子或井芹仁菜，再点击「开始变声」。[ReKoe v0.8.0 发布说明](releases/v0.8.0.md)
 
 ## 从源码构建并安装
 

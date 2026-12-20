@@ -131,7 +131,9 @@ def main():
     parser.add_argument("--serial", required=True)
     parser.add_argument("--pack", type=Path, required=True)
     parser.add_argument("--second-pack", type=Path)
-    parser.add_argument("--expect-empty", action="store_true")
+    startup = parser.add_mutually_exclusive_group()
+    startup.add_argument("--expect-empty", action="store_true")
+    startup.add_argument("--expect-builtin", action="store_true")
     args = parser.parse_args()
     phone = Phone(args.adb, args.serial)
     with zipfile.ZipFile(args.pack) as archive:
@@ -157,6 +159,19 @@ def main():
     report = {}
     phone.launch()
     print("App initialized", flush=True)
+    builtin = []
+    if args.expect_builtin:
+        builtin = json.loads((ROOT / "mobile/builtin-voices.json").read_text(encoding="utf-8"))["voices"]
+        assert phone.selected(builtin[0]["name"])
+        for voice in builtin[1:]:
+            phone.switch(voice["name"])
+        phone.adb("shell", "am", "force-stop", PACKAGE)
+        phone.launch()
+        assert phone.selected(builtin[-1]["name"])
+        phone.switch(builtin[0]["name"])
+        assert phone.find(phone.ready(), "移除当前音色").get("enabled") == "false"
+        report["builtin_voices_available_and_selection_persists"] = True
+        print("Built-in voice startup, switching and restart passed", flush=True)
     if args.expect_empty:
         phone.empty(); phone.screen("empty")
         phone.open_pack("rekoe-invalid-model.zip")
@@ -192,12 +207,22 @@ def main():
         phone.check_installed(second)
         phone.switch(manifest["name"]); phone.switch(second["name"])
         phone.remove()
-        assert phone.selected(manifest["name"])
+        if builtin:
+            assert phone.selected(builtin[0]["name"])
+            phone.switch(manifest["name"])
+        else:
+            assert phone.selected(manifest["name"])
         report["switch_and_remove_active_with_fallback"] = True
         print("Voice switching and removal passed", flush=True)
-    phone.remove(); phone.empty()
-    phone.adb("shell", "am", "force-stop", PACKAGE); phone.launch(); phone.empty()
-    report["remove_last_voice_and_restart_empty"] = True
+    phone.remove()
+    phone.adb("shell", "am", "force-stop", PACKAGE)
+    phone.launch()
+    if builtin:
+        assert phone.selected(builtin[0]["name"])
+        report["remove_last_imported_voice_falls_back_to_builtin"] = True
+    else:
+        phone.empty()
+        report["remove_last_voice_and_restart_empty"] = True
     phone.open_pack(pack_filename)
     assert phone.selected(manifest["name"])
     report["reimport_after_empty"] = True

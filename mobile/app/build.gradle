@@ -7,8 +7,8 @@ android {
         applicationId 'org.eien.rekoe'
         minSdk 28
         targetSdk 35
-        versionCode 7
-        versionName '0.7.0'
+        versionCode 8
+        versionName '0.8.0'
         ndk { abiFilters 'arm64-v8a' }
         externalNativeBuild { cmake { arguments '-DANDROID_STL=c++_shared', '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON' } }
     }
@@ -16,8 +16,11 @@ android {
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
     externalNativeBuild { cmake { path 'src/main/cpp/CMakeLists.txt'; version '3.22.1' } }
     sourceSets { main { jniLibs.srcDirs = ['../.tools/ort/jni'] } }
+    if (providers.gradleProperty('builtinVoices').isPresent()) {
+        sourceSets.main.assets.srcDir(rootProject.file('.tools/builtin-voice-assets'))
+    }
     packaging { jniLibs { useLegacyPackaging = false; excludes += ['**/libonnxruntime4j_jni.so'] } }
-    androidResources { noCompress += ['onnx', 'f32'] }
+    androidResources { noCompress += ['onnx', 'f32', 'rekoevoice'] }
 }
 dependencies {
     testImplementation 'junit:junit:4.13.2'

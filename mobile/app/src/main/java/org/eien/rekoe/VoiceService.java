@@ -80,10 +80,11 @@ public final class VoiceService extends Service {
             try {
                 builtin = ModelFiles.prepare(this);
                 sharedReady = true;
-                voices = ModelFiles.voices(this, builtin);
+                voices = ModelFiles.voices(this);
                 if (voices.isEmpty()) { clearVoice(); return; }
                 String selected = getSharedPreferences("voices", MODE_PRIVATE).getString("selected", voices.get(0).id);
-                try { activate(ModelFiles.find(voices, selected)); }
+                ModelFiles.Voice initial = voices.stream().filter(voice -> voice.id.equals(selected)).findFirst().orElse(voices.get(0));
+                try { activate(initial); }
                 catch (Exception error) {
                     status = "上次音色加载失败，请选择或重新导入音色";
                 }
@@ -128,16 +129,22 @@ public final class VoiceService extends Service {
             try (java.io.InputStream source = getContentResolver().openInputStream(uri)) {
                 if (source == null) throw new java.io.IOException("无法读取音色包");
                 try (VoicePack pack = VoicePack.extract(source, ModelFiles.voicesRoot(this), ModelFiles.sharedSpec(this))) {
+                    if (voices.stream().anyMatch(voice -> voice.isBuiltin() && voice.id.equals(pack.id)))
+                        throw new java.io.IOException("该音色编号已用于内置音色");
                     replacement = ModelFiles.loadChecked(builtin, pack.directory);
                     File installed = pack.commit(ModelFiles.voicesRoot(this));
                     adopt(new ModelFiles.Voice(pack.id, pack.name, installed), replacement);
                     replacement = 0;
-                    voices = ModelFiles.voices(this, builtin);
+                    voices = ModelFiles.voices(this);
                     status = "已导入 · " + voiceName;
                 }
             } catch (Exception error) { status = "导入失败：" + error.getMessage(); ready = engine != 0; }
             finally { if (replacement != 0) NativeEngine.destroy(replacement); modelBusy = false; }
         });
+    }
+    boolean canRemoveVoice() {
+        String selected = voiceId;
+        return voices.stream().anyMatch(voice -> voice.id.equals(selected) && !voice.isBuiltin());
     }
     synchronized void removeVoice(String id) {
         if (busy || modelBusy || id.isEmpty()) return;
@@ -145,13 +152,14 @@ public final class VoiceService extends Service {
         coordinator.execute(() -> {
             try {
                 ModelFiles.Voice voice = ModelFiles.find(voices, id);
+                if (voice.isBuiltin()) throw new java.io.IOException("无法移除内置音色");
                 if (id.equals(voiceId)) {
                     ModelFiles.Voice next = null;
                     for (ModelFiles.Voice candidate : voices) if (!candidate.id.equals(id)) { next = candidate; break; }
                     if (next == null) clearVoice(); else activate(next);
                 }
                 VoicePack.delete(voice.directory);
-                voices = ModelFiles.voices(this, builtin);
+                voices = ModelFiles.voices(this);
                 status = voices.isEmpty() ? "等待导入音色包" : "音色已移除";
             } catch (Exception error) { status = "移除失败：" + error.getMessage(); }
             finally { ready = engine != 0; modelBusy = false; }

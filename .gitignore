@@ -39,7 +39,9 @@ mobile/traces/
 mobile/releases/
 
 # Local training inputs and outputs
+private/
 trainer/runtime/
+*.rekoevoice
 
 # Local replay recordings and listening pages
 tools/traces/

@@ -24,7 +24,7 @@ public final class DeviceProbe extends Instrumentation {
             long begin = System.nanoTime();
             String voiceId = args.getString("voice_id", "");
             File builtin = ModelFiles.prepare(getTargetContext());
-            ModelFiles.Voice voice = ModelFiles.find(ModelFiles.voices(getTargetContext(), builtin), voiceId);
+            ModelFiles.Voice voice = ModelFiles.find(ModelFiles.voices(getTargetContext()), voiceId);
             engine = ModelFiles.load(getTargetContext(), builtin, voice);
             double loadMs = (System.nanoTime() - begin) / 1e6;
             JSONObject manifest = new JSONObject(new String(read(new File(folder, "inputs.json")), java.nio.charset.StandardCharsets.UTF_8));

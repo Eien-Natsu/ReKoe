@@ -1,6 +1,7 @@
 package org.eien.rekoe;
 
 import android.content.Context;
+import org.json.JSONArray;
 import org.json.JSONObject;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
@@ -8,22 +9,46 @@ import java.security.MessageDigest;
 import java.util.*;
 
 final class ModelFiles {
+    private static final String BUILTIN_ASSETS = "builtin-voices";
+
     static final class Voice {
         final String id, name;
         final File directory;
-        Voice(String id, String name, File directory) { this.id = id; this.name = name; this.directory = directory; }
+        final String asset;
+        Voice(String id, String name, File directory) { this(id, name, directory, null); }
+        Voice(String id, String name, File directory, String asset) {
+            this.id = id; this.name = name; this.directory = directory; this.asset = asset;
+        }
+        boolean isBuiltin() { return asset != null; }
         @Override public String toString() { return name; }
     }
-    static JSONObject sharedSpec(Context context) throws Exception {
-        try (InputStream in = context.getAssets().open("shared/manifest.json"); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+    private static JSONObject assetJson(Context context, String asset) throws Exception {
+        try (InputStream in = context.getAssets().open(asset); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             byte[] buffer = new byte[8192]; int n;
             while ((n = in.read(buffer)) != -1) out.write(buffer, 0, n);
-            return new JSONObject(new String(out.toByteArray(), StandardCharsets.UTF_8)).getJSONObject("assets");
+            return new JSONObject(new String(out.toByteArray(), StandardCharsets.UTF_8));
         }
     }
+    static JSONObject sharedSpec(Context context) throws Exception {
+        return assetJson(context, "shared/manifest.json").getJSONObject("assets");
+    }
     static File voicesRoot(Context context) { return new File(context.getFilesDir(), "voices"); }
-    static List<Voice> voices(Context context, File builtin) throws Exception {
+    static List<Voice> voices(Context context) throws Exception {
         ArrayList<Voice> result = new ArrayList<>();
+        Set<String> ids = new HashSet<>();
+        String[] bundled = context.getAssets().list(BUILTIN_ASSETS);
+        if (bundled != null && Arrays.asList(bundled).contains("manifest.json")) {
+            JSONArray entries = assetJson(context, BUILTIN_ASSETS + "/manifest.json").getJSONArray("voices");
+            for (int i = 0; i < entries.length(); i++) {
+                JSONObject entry = entries.getJSONObject(i);
+                String id = entry.getString("id"), hash = entry.getString("sha256");
+                if (!id.matches("[a-z0-9][a-z0-9_-]{0,79}") || !ids.add(id) || !hash.matches("[a-f0-9]{64}")) {
+                    throw new IOException("内置音色清单无效");
+                }
+                File root = new File(context.getCacheDir(), BUILTIN_ASSETS + "/" + hash);
+                result.add(new Voice(id, entry.getString("name"), new File(root, id), BUILTIN_ASSETS + "/" + id + ".rekoevoice"));
+            }
+        }
         File[] folders = voicesRoot(context).listFiles(File::isDirectory);
         if (folders != null) {
             Arrays.sort(folders, Comparator.comparing(File::getName));
@@ -31,7 +56,7 @@ final class ModelFiles {
                 if (folder.getName().startsWith(".")) continue;
                 try {
                     JSONObject spec = VoicePack.json(new File(folder, "manifest.json"));
-                    if (!folder.getName().equals(spec.getString("id"))) continue;
+                    if (!folder.getName().equals(spec.getString("id")) || ids.contains(folder.getName())) continue;
                     result.add(new Voice(spec.getString("id"), spec.getString("name"), folder));
                 } catch (Exception ignored) { }
             }
@@ -43,8 +68,35 @@ final class ModelFiles {
         throw new IOException("找不到该音色包，请重新导入");
     }
     static long load(Context context, File builtin, Voice voice) throws Exception {
-        VoicePack.verify(voice.directory, VoicePack.json(new File(voice.directory, "manifest.json")), sharedSpec(context));
+        JSONObject shared = sharedSpec(context);
+        if (voice.isBuiltin()) prepareBuiltinVoice(voice, shared, () -> context.getAssets().open(voice.asset));
+        else VoicePack.verify(voice.directory, VoicePack.json(new File(voice.directory, "manifest.json")), shared);
         return loadChecked(builtin, voice.directory);
+    }
+    interface PackSource { InputStream open() throws IOException; }
+
+    static synchronized void prepareBuiltinVoice(Voice voice, JSONObject shared, PackSource asset) throws Exception {
+        if (voice.directory.exists()) {
+            try {
+                JSONObject manifest = VoicePack.json(new File(voice.directory, "manifest.json"));
+                verifyBuiltinVoice(voice, manifest);
+                VoicePack.verify(voice.directory, manifest, shared);
+                return;
+            } catch (Exception error) {
+                VoicePack.delete(voice.directory);
+            }
+        }
+        File root = voice.directory.getParentFile();
+        try (InputStream source = asset.open();
+             VoicePack pack = VoicePack.extract(source, root, shared)) {
+            verifyBuiltinVoice(voice, pack.manifest);
+            pack.commit(root);
+        }
+    }
+    private static void verifyBuiltinVoice(Voice voice, JSONObject manifest) throws Exception {
+        if (!voice.id.equals(manifest.getString("id")) || !voice.name.equals(manifest.getString("name"))) {
+            throw new IOException("内置音色与清单不匹配");
+        }
     }
     static long loadChecked(File builtin, File voice) throws Exception {
         long engine = NativeEngine.createVoice(builtin.getAbsolutePath(), voice.getAbsolutePath(), 4);
@@ -64,13 +116,7 @@ final class ModelFiles {
         } catch (Exception error) { NativeEngine.destroy(engine); throw error; }
     }
     static File prepare(Context context) throws Exception {
-        byte[] manifest;
-        try (InputStream in = context.getAssets().open("shared/manifest.json"); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
-            byte[] buffer = new byte[8192]; int n;
-            while ((n = in.read(buffer)) != -1) out.write(buffer, 0, n);
-            manifest = out.toByteArray();
-        }
-        JSONObject spec = new JSONObject(new String(manifest, StandardCharsets.UTF_8));
+        JSONObject spec = assetJson(context, "shared/manifest.json");
         File folder = new File(context.getFilesDir(), spec.getString("id"));
         if (!folder.isDirectory() && !folder.mkdirs()) throw new IOException("无法创建模型目录");
         JSONObject assets = spec.getJSONObject("assets");

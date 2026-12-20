@@ -1,0 +1,18 @@
+{
+  "voices": [
+    {
+      "id": "custom-togawa-sakiko-jp",
+      "name": "豊川祥子",
+      "file": "豊川祥子.rekoevoice",
+      "bytes": 49789069,
+      "sha256": "f9e700c11a6c15fa9b7628fb8715431714d871658b2c1de6b88642f4725b2122"
+    },
+    {
+      "id": "custom-iseri-nina",
+      "name": "井芹仁菜",
+      "file": "井芹仁菜.rekoevoice",
+      "bytes": 49788249,
+      "sha256": "907b3c208aee839fa01a083606fd65083c4e3d31ecc2875d23beddec4cb316a6"
+    }
+  ]
+}

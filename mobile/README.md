@@ -35,6 +35,8 @@ python3 tools/check_repository.py --assets --apk mobile/app/build/outputs/apk/de
 .venv-android-test/bin/python mobile/tools/profile_resources.py --serial DEVICE_SERIAL --live-seconds 600
 ```
 
+测试带内置音色的发布 APK 时，在新安装上将 `--expect-empty` 改为 `--expect-builtin`，并使用其他 ID 的音色包测试导入与删除。[构建发布 APK](../docs/maintenance.md)
+
 ### 模型数值对照
 
 运行电脑端数值对照前，按构建步骤准备工具和模型，安装训练依赖，并在仓库根目录安装对照工具使用的 Zig。[安装训练依赖](../trainer/README.md#安装训练依赖)

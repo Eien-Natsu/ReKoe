@@ -1,52 +1,62 @@
 {
   "product": "ReKoe",
-  "version": "0.7.0",
-  "version_code": 7,
-  "date": "2026-10-25",
+  "version": "0.8.0",
+  "version_code": 8,
+  "date": "2026-12-20",
   "application_id": "org.eien.rekoe",
   "minimum_android_api": 28,
   "abi": "arm64-v8a",
   "signing": "debug",
   "signing_certificate_sha256": "a05662c59fe8ec162190c587521f20f81af859c177cac9fd907c3e6a99982747",
-  "same_signer_as_v0_6_0": true,
-  "bundled_target_voices": 0,
+  "same_signer_as_v0_7_0": true,
+  "bundled_target_voices": 2,
+  "builtin_voices": [
+    {
+      "id": "custom-togawa-sakiko-jp",
+      "name": "豊川祥子",
+      "file": "豊川祥子.rekoevoice"
+    },
+    {
+      "id": "custom-iseri-nina",
+      "name": "井芹仁菜",
+      "file": "井芹仁菜.rekoevoice"
+    }
+  ],
   "input_filter": "silero-vad-6.2.0",
   "assets": {
-    "rekoe-0.7.0-arm64.apk": {
-      "bytes": 134056728,
-      "sha256": "7fe8a6c159961bf18a1fe8001f62ad2cc484d039b8f4c776d37bdf8886ee8bea"
+    "rekoe-0.8.0-arm64.apk": {
+      "bytes": 233634835,
+      "sha256": "08630528396c230fc3d234fdcb7a39f89ded20092b7dc084acd4e7d1c61650ea"
     },
     "rekoe-shared-models-v1.tar.gz": {
       "bytes": 101604981,
       "sha256": "9787e1c45b9f442e5fccd4354cb0f0956fc7d22ea2f9aff475486fe513699dab"
+    },
+    "豊川祥子.rekoevoice": {
+      "bytes": 49789069,
+      "sha256": "f9e700c11a6c15fa9b7628fb8715431714d871658b2c1de6b88642f4725b2122"
+    },
+    "井芹仁菜.rekoevoice": {
+      "bytes": 49788249,
+      "sha256": "907b3c208aee839fa01a083606fd65083c4e3d31ecc2875d23beddec4cb316a6"
     }
   },
   "validation": {
-    "voice_pack_unit_tests": 14,
+    "voice_pack_unit_tests": 16,
     "voice_recording_unit_tests": 7,
     "input_routing_unit_tests": 2,
     "output_router_unit_tests": 14,
     "bluetooth_audio_unit_tests": 4,
-    "python_unit_tests": 48,
+    "python_unit_tests": 54,
+    "desktop_browser_pack_import_verified": true,
+    "desktop_browser_listening_verified": true,
+    "host_native_conversion_verified_for_both_voices": true,
     "apk_asset_whitelist_verified": true,
     "apk_signature_verified": true,
     "apk_alignment_verified": true,
     "apk_version_verified": true,
     "current_release_device_retested": false,
     "upgrade_install_verified": false,
-    "prior_device_validation": {
-      "date": "2026-10-23",
-      "source_commit": "529aaad",
-      "device_model": "MI 8",
-      "device_android_api": 29,
-      "headset_microphone_and_call_output_verified": true,
-      "phone_microphone_and_bluetooth_media_output_verified": true,
-      "live_output_switching_verified": true,
-      "automatic_disconnect_recovery_verified": true,
-      "playback_progress_verified": true,
-      "dual_bluetooth_cooperation_succeeded": false,
-      "native_media_start_failure": "CALL_IN_PROGRESS / A2DP_CTRL_ACK_INCALL_FAILURE"
-    },
-    "scope": "Version 0.7.0 build, unit tests, APK signature, version, alignment and asset validation. No ADB device was connected during release packaging; device results refer to the October 23 routing implementation."
+    "scope": "Both built-in voices were tested with the host native engine using models extracted from the APK. No Android device was connected during release packaging."
   }
 }

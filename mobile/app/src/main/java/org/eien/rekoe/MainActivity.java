@@ -81,7 +81,7 @@ public final class MainActivity extends Activity {
             if (service == null || service.busy || service.modelBusy) return;
             stopPlayer();
             java.util.List<ModelFiles.Voice> options = service.voices;
-            String[] names = new String[options.size()]; int selected = 0;
+            String[] names = new String[options.size()]; int selected = -1;
             for (int i = 0; i < names.length; i++) {
                 names[i] = options.get(i).name;
                 if (options.get(i).id.equals(service.voiceId)) selected = i;
@@ -98,7 +98,7 @@ public final class MainActivity extends Activity {
             startActivityForResult(open, 21);
         });
         removePack.setOnClickListener(v -> {
-            if (service == null) return;
+            if (service == null || !service.canRemoveVoice()) return;
             String id = service.voiceId, name = service.voiceName;
             new android.app.AlertDialog.Builder(this).setTitle("移除“" + name + "”？")
                     .setPositiveButton("移除", (dialog, which) -> { stopPlayer(); if (service != null) service.removeVoice(id); })
@@ -289,7 +289,7 @@ public final class MainActivity extends Activity {
                 label(voiceSelect, service.voiceName);
                 voiceSelect.setEnabled(!service.voices.isEmpty() && !service.busy && !service.modelBusy);
                 importPack.setEnabled(service.sharedReady && !service.busy && !service.modelBusy);
-                removePack.setEnabled(service.ready && !service.busy && !service.modelBusy);
+                removePack.setEnabled(service.ready && !service.busy && !service.modelBusy && service.canRemoveVoice());
                 label(start, service.busy ? "停止变声" : "开始变声");
                 start.setCompoundDrawablesWithIntrinsicBounds(service.busy ? android.R.drawable.ic_media_pause : android.R.drawable.ic_btn_speak_now, 0, 0, 0);
                 record.setEnabled(service.ready && !service.modelBusy);

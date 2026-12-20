@@ -68,6 +68,24 @@ public final class VoicePackTest {
         try (VoicePack pack = extract()) { assertEquals("test-voice-v1", pack.commit(root).getName()); }
         assertEquals(1, Objects.requireNonNull(root.list()).length);
     }
+    @Test public void builtinVoiceCacheIsReusedAndRepaired() throws Exception {
+        File directory = new File(root, "test-voice-v1");
+        ModelFiles.Voice voice = new ModelFiles.Voice("test-voice-v1", "测试音色", directory, "test-voice-v1.rekoevoice");
+        byte[] bytes = archive();
+        ModelFiles.prepareBuiltinVoice(voice, shared, () -> new ByteArrayInputStream(bytes));
+        ModelFiles.prepareBuiltinVoice(voice, shared, () -> { throw new AssertionError("Cached voice was reopened"); });
+        File model = new File(directory, "dit.onnx");
+        Files.write(model.toPath(), new byte[]{0});
+        ModelFiles.prepareBuiltinVoice(voice, shared, () -> new ByteArrayInputStream(bytes));
+        assertArrayEquals(content.get("dit.onnx"), Files.readAllBytes(model.toPath()));
+        assertArrayEquals(new String[]{voice.id}, root.list());
+    }
+    @Test public void builtinVoiceMustMatchReleaseIndex() throws Exception {
+        ModelFiles.Voice voice = new ModelFiles.Voice("another-id", "测试音色", new File(root, "another-id"), "another-id.rekoevoice");
+        byte[] bytes = archive();
+        assertThrows(IOException.class, () -> ModelFiles.prepareBuiltinVoice(voice, shared, () -> new ByteArrayInputStream(bytes)));
+        assertArrayEquals(new String[0], root.list());
+    }
     @Test public void conflictingIdCannotOverwriteInstalledVoice() throws Exception {
         try (VoicePack pack = extract()) { pack.commit(root); }
         manifest.put("name", "不同版本");
