@@ -21,11 +21,14 @@ def main():
     if args.builtin_voices:
         manifest = ROOT / "mobile/builtin-voices.json"
         folder = tools / "builtin-voice-assets/builtin-voices"
+        downloads = ROOT / "mobile/releases"
         folder.mkdir(parents=True, exist_ok=True)
         for voice in json.loads(manifest.read_text(encoding="utf-8"))["voices"]:
-            source = ROOT / "mobile/releases" / voice["file"]
+            source = downloads / voice["file"]
             if not source.is_file():
-                ap.error(f"Missing built-in voice pack: {source}")
+                source = downloads / f"{voice['id'].removeprefix('custom-')}.rekoevoice"
+                if not source.is_file():
+                    ap.error(f"Missing built-in voice pack: {source}")
             shutil.copyfile(source, folder / f"{voice['id']}.rekoevoice")
         shutil.copyfile(manifest, folder / "manifest.json")
     subprocess.run(["python3", str(ROOT / "mobile/tools/prepare_input_model.py")], check=True)

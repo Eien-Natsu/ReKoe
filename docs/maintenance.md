@@ -1,6 +1,6 @@
 # 发布
 
-将 `豊川祥子.rekoevoice` 和 `井芹仁菜.rekoevoice` 放在 `mobile/releases/`。构建脚本会根据发布音色清单检查这两个文件。[发布音色清单](../mobile/builtin-voices.json)
+将发布附件 `togawa-sakiko-jp.rekoevoice` 和 `iseri-nina.rekoevoice` 放在 `mobile/releases/`。也可使用导出时的文件名 `豊川祥子.rekoevoice` 和 `井芹仁菜.rekoevoice`。构建脚本会根据发布音色清单核对文件。[发布音色清单](../mobile/builtin-voices.json)
 
 准备 Android 工具链和通用模型，然后在仓库根目录运行以下命令。用设备测试的 `--expect-builtin` 选项验证首次启动、切换音色和重新启动。[Android 构建与测试](../mobile/README.md)
 
