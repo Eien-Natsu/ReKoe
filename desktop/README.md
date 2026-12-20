@@ -2,20 +2,24 @@
 
 ## 前置依赖
 
-- x86-64 Linux、带 `venv` 的 Python 3.11 或更新版本、C++17 编译器和 `curl`。
-- 与通用模型兼容的 `.voicepack.zip`。[制作音色包](../trainer/README.md)
+- x86-64 Linux、`uv`、C++17 编译器和 `curl`。
+- 用于试听的兼容 `.voicepack.zip`。[制作音色包](../trainer/README.md)
 
 ## 启动
 
-下载并解包通用模型。将示例中的音色包路径换成实际路径，在仓库根目录运行。[通用模型](../docs/model-setup.md#通用模型)
+下载并解包通用模型，在 ReKoe 仓库根目录执行以下命令。[通用模型](../docs/model-setup.md#通用模型)
 
 ```bash
-python3 -m venv .venv-desktop
-.venv-desktop/bin/python -m pip install -r desktop/requirements.txt
-.venv-desktop/bin/python -m desktop.server --voice-pack /path/to/result.voicepack.zip
+uv sync --project desktop --locked
+uv run --project desktop --locked python -m desktop.server
 ```
 
-启动后，在浏览器打开 `http://127.0.0.1:8765`，录音或上传音频，点击「开始变声」。单次音频为 0.5–60 秒。可重复传入 `--voice-pack`，在页面上选择音色。
+## 导入音色包并试听
+
+1. 打开 [桌面试听页面](http://127.0.0.1:8765)，点击「导入音色包」，选择 `.voicepack.zip`。
+2. 选择目标音色，录音或上传 0.5–60 秒的音频，点击「开始变声」。
+
+可以继续导入其他音色包。重启服务后，重新导入要使用的音色包。
 
 ## 可选配置
 

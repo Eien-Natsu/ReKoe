@@ -1,6 +1,7 @@
 "use strict";
 
 const form = document.querySelector("#converter");
+const pack = document.querySelector("#pack");
 const file = document.querySelector("#file");
 const voice = document.querySelector("#voice");
 const channel = document.querySelector("#channel");
@@ -15,7 +16,7 @@ const track = document.querySelector("#track");
 
 let recorder, recorded, recordingURL, stopTimer;
 let busy = false;
-let ready = false;
+let configured = false;
 let gateAvailable = false;
 let maxSeconds = 60;
 const canRecord = !!navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== "undefined";
@@ -28,8 +29,10 @@ function announce(message, error = false) {
 
 function refresh() {
   const active = !!recorder;
+  const ready = voice.options.length > 0;
   convert.disabled = busy || !ready || active || !(file.files[0] || recorded);
   record.disabled = busy || !ready || !canRecord;
+  pack.disabled = !configured || busy || active;
   file.disabled = busy || active;
   microphone.disabled = busy || active;
   voice.disabled = busy || !ready;
@@ -48,6 +51,32 @@ function clearPreview() {
 file.addEventListener("change", () => {
   clearPreview();
   refresh();
+});
+
+pack.addEventListener("change", async () => {
+  const selected = pack.files[0];
+  if (!selected || busy) return;
+  busy = true;
+  refresh();
+  announce("正在导入音色包…");
+  try {
+    const response = await fetch("/api/voice-packs", {
+      method: "POST", headers: { "Content-Type": "application/zip" }, body: selected,
+    });
+    const imported = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(typeof imported.detail === "string" ? imported.detail : "导入音色包失败。");
+    if (![...voice.options].some(option => option.value === imported.id)) {
+      voice.add(new Option(imported.name, imported.id));
+    }
+    voice.value = imported.id;
+    announce(`已导入音色包「${imported.name}」。`);
+  } catch (error) {
+    announce(error.message, true);
+  } finally {
+    pack.value = "";
+    busy = false;
+    refresh();
+  }
 });
 
 async function refreshMicrophones() {
@@ -155,7 +184,7 @@ function render(payload) {
 form.addEventListener("submit", async event => {
   event.preventDefault();
   const source = file.files[0] ?? recorded;
-  if (!source || busy) return;
+  if (!source || !voice.value || busy) return;
   busy = true;
   refresh();
   results.hidden = true;
@@ -182,8 +211,8 @@ fetch("/api/options").then(async response => {
   const options = await response.json();
   for (const pack of options.voices) voice.add(new Option(pack.name, pack.id));
   gateAvailable = options.gate;
-  ready = options.voices.length > 0;
+  configured = true;
   maxSeconds = options.max_seconds;
-  announce(`可上传 ${maxSeconds} 秒以内的录音${canRecord ? "，或直接使用浏览器录音" : ""}。`);
+  announce(options.voices.length ? "选择音色后录音或上传音频。" : "请先导入 .voicepack.zip 音色包。");
   refresh();
 }).catch(error => announce(error.message, true));

@@ -2,6 +2,7 @@
 import argparse
 import asyncio
 from base64 import b64encode
+from contextlib import asynccontextmanager
 from io import BytesIO
 import logging
 from pathlib import Path
@@ -9,6 +10,7 @@ import subprocess
 from tempfile import TemporaryDirectory
 from time import perf_counter
 from zipfile import BadZipFile
+from zlib import error as ZlibError
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
@@ -17,12 +19,13 @@ from fastapi.staticfiles import StaticFiles
 import soundfile as sf
 import uvicorn
 
-from desktop.native import ASSETS, INPUT, SHARED, Converter, build_probe, host_ort, load_voice, require_assets
+from desktop.native import ASSETS, INPUT, SHARED, Converter, Voice, build_probe, host_ort, load_voice, require_assets
 from runtime.input_gate import RATE
 from tools.audio import load_audio
 
 WEB = Path(__file__).resolve().parent / "web"
 MAX_UPLOAD = 24 * 1024**2
+MAX_VOICE_PACK = 101 * 1024**2
 MAX_SECONDS = 60
 LOG = logging.getLogger(__name__)
 
@@ -36,7 +39,7 @@ def wav_result(title, samples, seconds=None):
 
 def convert_recording(converter, path, voice, channel, gate):
     try:
-        wave, _, _, _ = load_audio(path, channel, max_seconds=MAX_SECONDS)
+        wave, _, _, _ = load_audio(path, channel, max_seconds=MAX_SECONDS, normalize_overflow=True)
     except ValueError as error:
         raise HTTPException(422, str(error)) from error
     except (RuntimeError, OSError, subprocess.SubprocessError) as error:
@@ -52,23 +55,80 @@ def convert_recording(converter, path, voice, channel, gate):
     }}
 
 
-def create_app(converter, voices):
-    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+async def save_upload(request, path, limit, label):
+    total = 0
+    with path.open("wb") as output:
+        async for chunk in request.stream():
+            total += len(chunk)
+            if total > limit:
+                raise HTTPException(413, f"{label}超过 {limit // 1024**2} MiB。")
+            output.write(chunk)
+    return total
+
+
+def voice_option(voice):
+    return {"id": voice.id, "name": voice.name}
+
+
+def create_app(converter, voices=()):
+    initial_voices = {voice.id: voice for voice in voices}
+    by_id = initial_voices.copy()
+
+    @asynccontextmanager
+    async def lifespan(app):
+        with TemporaryDirectory(prefix="rekoe-imported-") as directory:
+            app.state.voice_library = Path(directory)
+            try:
+                yield
+            finally:
+                by_id.clear()
+                by_id.update(initial_voices)
+
+    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
     app.mount("/static", StaticFiles(directory=WEB), name="static")
-    by_id = {voice.id: voice for voice in voices}
     busy = asyncio.Lock()
+    importing = asyncio.Lock()
 
     @app.get("/")
     def index():
         return FileResponse(WEB / "index.html")
 
     @app.get("/api/options")
-    def options():
+    async def options():
         return {
-            "voices": [{"id": voice.id, "name": voice.name} for voice in voices],
+            "voices": [voice_option(voice) for voice in by_id.values()],
             "gate": converter.input_model is not None,
             "max_seconds": MAX_SECONDS,
         }
+
+    @app.post("/api/voice-packs")
+    async def import_voice(request: Request):
+        if request.headers.get("content-type") != "application/zip":
+            raise HTTPException(415, "请选择 .voicepack.zip 音色包。")
+        if importing.locked():
+            raise HTTPException(503, "正在导入另一个音色包，请稍后重试。")
+        async with importing:
+            library = app.state.voice_library
+            with TemporaryDirectory(prefix="upload-", dir=library) as work:
+                path = Path(work) / "voicepack.zip"
+                await save_upload(request, path, MAX_VOICE_PACK, "音色包")
+                try:
+                    voice = await run_in_threadpool(load_voice, path, Path(work) / "pack")
+                except (BadZipFile, EOFError, KeyError, TypeError, ValueError, RuntimeError, ZlibError) as error:
+                    raise HTTPException(422, "音色包无效或与当前通用模型不兼容。") from error
+
+                existing = by_id.get(voice.id)
+                if existing:
+                    manifest = (voice.directory / "manifest.json").read_bytes()
+                    if manifest != (existing.directory / "manifest.json").read_bytes():
+                        raise HTTPException(409, "已导入同一标识的不同音色包。")
+                    return voice_option(existing)
+
+                destination = library / str(len(by_id))
+                voice.directory.rename(destination)
+                imported = Voice(voice.id, voice.name, destination)
+                by_id[imported.id] = imported
+                return voice_option(imported)
 
     @app.post("/api/convert")
     async def convert(request: Request, voice: str, channel: int = 0, gate: bool = False):
@@ -81,14 +141,7 @@ def create_app(converter, voices):
         async with busy:
             with TemporaryDirectory(prefix="rekoe-") as work:
                 path = Path(work) / "recording"
-                total = 0
-                with path.open("wb") as audio:
-                    async for chunk in request.stream():
-                        total += len(chunk)
-                        if total > MAX_UPLOAD:
-                            raise HTTPException(413, "音频文件超过 24 MiB。")
-                        audio.write(chunk)
-                if not total:
+                if not await save_upload(request, path, MAX_UPLOAD, "音频文件"):
                     raise HTTPException(422, "请上传或录制一段音频。")
                 try:
                     return await run_in_threadpool(convert_recording, converter, path, by_id[voice], channel, gate)
@@ -101,8 +154,8 @@ def create_app(converter, voices):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--voice-pack", type=Path, action="append", required=True,
-                        help="Compatible audio pack ZIP or extracted directory. Can be repeated.")
+    parser.add_argument("--voice-pack", type=Path, action="append", default=[],
+                        help="Preload a compatible audio pack ZIP or extracted directory. Can be repeated.")
     parser.add_argument("--shared-dir", type=Path, default=ASSETS / "shared")
     parser.add_argument("--input-model", type=Path, default=ASSETS / "input" / INPUT["file"])
     parser.add_argument("--ort-dir", type=Path, help="Host ONNX Runtime C++ distribution")

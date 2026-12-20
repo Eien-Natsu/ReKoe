@@ -12,11 +12,8 @@ uv run --project trainer --locked python -m unittest discover -s trainer -p 'tes
 
 ## 桌面服务测试
 
-使用桌面试听的 Python 环境。[桌面试听](../desktop/README.md#启动)
-
 ```bash
-.venv-desktop/bin/python -m pip install httpx
-.venv-desktop/bin/python -m unittest desktop.test_server
+uv run --project desktop --locked --group test python -m unittest desktop.test_server
 ```
 
 ## Android 测试

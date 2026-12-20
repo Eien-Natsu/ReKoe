@@ -17,7 +17,7 @@ def sha(path):
         return hashlib.file_digest(source, "sha256").hexdigest()
 
 
-def load_audio(path, channel=None, *, max_seconds=None):
+def load_audio(path, channel=None, *, max_seconds=None, normalize_overflow=False):
     path = Path(path)
     if not path.is_file():
         raise FileNotFoundError(path)
@@ -50,6 +50,11 @@ def load_audio(path, channel=None, *, max_seconds=None):
     if rate != RATE:
         divisor = math.gcd(rate, RATE)
         wave = resample_poly(wave, RATE//divisor, rate//divisor).astype(np.float32)
-    if np.max(np.abs(wave)) > 1:
-        raise ValueError("Input exceeds full scale")
+    peak = float(np.max(np.abs(wave)))
+    if not math.isfinite(peak):
+        raise ValueError("Audio must be nonempty and finite")
+    if peak > 1:
+        if not normalize_overflow:
+            raise ValueError("Input exceeds full scale")
+        wave = wave / peak
     return wave, rate, channels, selected

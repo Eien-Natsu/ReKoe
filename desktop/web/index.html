@@ -16,12 +16,16 @@
     <form id="converter">
       <section class="controls" aria-label="变声设置">
         <div class="field">
-          <label for="file">音频文件</label>
-          <input id="file" type="file" accept="audio/*,.webm,.m4a,.wav,.flac">
+          <label for="pack">导入音色包</label>
+          <input id="pack" type="file" accept=".zip,application/zip" disabled>
         </div>
         <div class="field">
           <label for="voice">目标音色</label>
           <select id="voice" disabled></select>
+        </div>
+        <div class="field">
+          <label for="file">音频文件</label>
+          <input id="file" type="file" accept="audio/*,.webm,.m4a,.wav,.flac">
         </div>
         <div class="field">
           <label for="channel">输入声道</label>
